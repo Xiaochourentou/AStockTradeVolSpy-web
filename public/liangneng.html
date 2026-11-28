@@ -1,0 +1,740 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>量能黄白线</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --paper: #f3efe4;
+      --paper-2: #e8e2d3;
+      --surface: #fbf8f1;
+      --ink: #2c2a26;
+      --ink-soft: #5a554c;
+      --muted: #8d8679;
+      --line: #ddd6c7;
+      --up: #c2473c;
+      --up-soft: #f1d5d0;
+      --down: #2f8f74;
+      --down-soft: #d2e8df;
+      --white-line: #3a6ea5;
+      --yellow-line: #c9942b;
+      --shadow: 0 0 0 1px rgba(44,42,38,.06), 0 1px 2px -1px rgba(44,42,38,.06), 0 2px 8px rgba(44,42,38,.04);
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; background: var(--paper); color: var(--ink); font-family: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif; -webkit-font-smoothing: antialiased; }
+    button { font-family: inherit; cursor: pointer; }
+    .mono { font-family: "IBM Plex Mono", ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+    .wrap { max-width: 1120px; margin: 0 auto; padding: 20px 20px 40px; }
+    header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .logo { width: 40px; height: 40px; border-radius: 8px; background: var(--surface); box-shadow: var(--shadow); display: grid; place-items: center; }
+    h1 { font-size: 18px; margin: 0; letter-spacing: -0.02em; }
+    .sub { font-size: 12px; color: var(--muted); margin: 2px 0 0; }
+    .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .pill { font-size: 11px; padding: 5px 10px; border-radius: 999px; background: var(--paper-2); color: var(--ink-soft); }
+    .pill.live { background: var(--ink); color: var(--surface); }
+    .btn { height: 32px; padding: 0 12px; border: 0; border-radius: 6px; background: var(--surface); color: var(--ink); box-shadow: var(--shadow); font-size: 12px; font-weight: 500; }
+    .btn:hover { background: var(--paper-2); }
+    .btn.solid { background: var(--ink); color: var(--surface); box-shadow: none; }
+    .grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; margin-bottom: 12px; }
+    .card { background: var(--surface); border-radius: 10px; padding: 12px 14px; box-shadow: var(--shadow); min-width: 0; }
+    .card .k { font-size: 11px; color: var(--muted); }
+    .card .v { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-top: 4px; }
+    .card .px { font-size: 18px; font-weight: 500; }
+    .up { color: var(--up); }
+    .down { color: var(--down); }
+    .board { background: var(--surface); border-radius: 14px; padding: 16px 18px 12px; box-shadow: var(--shadow); }
+    .title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 15px; font-weight: 600; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+    .badge { font-size: 11px; font-weight: 500; padding: 3px 8px; border-radius: 999px; }
+    .badge.up { background: var(--up-soft); color: var(--up); }
+    .badge.down { background: var(--down-soft); color: var(--down); }
+    .hint { font-size: 11px; color: var(--muted); margin: 8px 0 4px; line-height: 1.5; }
+    .row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; align-items: baseline; }
+    .charts svg { display: block; width: 100%; }
+    .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
+    .panel { background: var(--surface); border-radius: 14px; padding: 16px; box-shadow: var(--shadow); }
+    .panel h3 { margin: 0; font-size: 14px; }
+    .ev { display: flex; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+    .ev:last-child { border-bottom: 0; }
+    .foot { font-size: 11px; color: var(--muted); margin-top: 10px; }
+    .err { padding: 24px; text-align: center; color: var(--ink-soft); }
+    #tip {
+      position: fixed; z-index: 40; display: none; pointer-events: none;
+      background: var(--surface); border: 1px solid #cfc6b4; border-radius: 4px;
+      padding: 6px 10px; font-family: "IBM Plex Mono", ui-monospace, monospace;
+      font-size: 11px; box-shadow: var(--shadow); white-space: normal; line-height: 1.55; color: var(--ink);
+    }
+    @media (max-width: 900px) {
+      .grid { grid-template-columns: repeat(2, 1fr); }
+      .cols { grid-template-columns: 1fr; }
+      .wrap { padding: 14px 12px 32px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="brand">
+        <div class="logo" aria-hidden="true">
+          <svg width="24" height="24" viewBox="0 0 32 32">
+            <rect x="4" y="8" width="2" height="12" rx="0.5" fill="var(--up)"/>
+            <rect x="8" y="5" width="2" height="15" rx="0.5" fill="var(--up)"/>
+            <rect x="12" y="14" width="2" height="10" rx="0.5" fill="var(--down)"/>
+            <path d="M4 22 C10 20 16 18 28 19" fill="none" stroke="var(--white-line)" stroke-width="1.6"/>
+            <path d="M4 19 C12 16 18 17 28 14" fill="none" stroke="var(--yellow-line)" stroke-width="1.6"/>
+          </svg>
+        </div>
+        <div>
+          <h1>量能黄白线</h1>
+          <p class="sub">A股日内量能与上证黄白线盯盘 · 单文件版</p>
+        </div>
+      </div>
+      <div class="actions">
+        <span id="status" class="pill">加载中</span>
+        <span id="asof" class="mono sub"></span>
+        <button class="btn" id="btnRefresh" type="button">刷新</button>
+        <button class="btn solid" id="btnSave" type="button">保存此 HTML</button>
+      </div>
+    </header>
+    <div id="root"><p class="err">正在读取行情…</p></div>
+    <div id="tip"></div>
+  </div>
+  <script>
+  window.__TAPE__ = /*__TAPE_JSON__*/null;
+  </script>
+  <script>
+(function () {
+  const TIMES = (function () {
+    const out = [];
+    for (let h = 9; h <= 11; h++) for (let m = 0; m < 60; m++) {
+      const t = String(h).padStart(2, "0") + String(m).padStart(2, "0");
+      if (t >= "0930" && t <= "1130") out.push(t);
+    }
+    for (let h = 13; h <= 15; h++) for (let m = 0; m < 60; m++) {
+      const t = String(h).padStart(2, "0") + String(m).padStart(2, "0");
+      if (t >= "1300" && t <= "1500") out.push(t);
+    }
+    return out;
+  })();
+  const AXIS = ["0930", "1000", "1030", "1100", "1130", "1300", "1330", "1400", "1430", "1500"];
+  const PAD = { l: 58, r: 16, b: 22 };
+
+  function stamp() {
+    const parts = new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit",
+      hour: "2-digit", minute: "2-digit", second: "2-digit", weekday: "short", hour12: false
+    }).formatToParts(new Date());
+    const map = {};
+    parts.forEach((p) => { if (p.type !== "literal") map[p.type] = p.value; });
+    const wd = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 }[map.weekday] ?? 1;
+    const hour = map.hour === "24" ? "00" : map.hour;
+    return {
+      ymd: map.year + map.month + map.day,
+      hhmm: hour + map.minute,
+      label: hour + ":" + map.minute,
+      weekday: wd,
+      iso: map.year + "-" + map.month + "-" + map.day + " " + hour + ":" + map.minute + ":" + map.second
+    };
+  }
+  function ymdFmt(s) { return s.length === 8 ? s.slice(0,4)+"-"+s.slice(4,6)+"-"+s.slice(6,8) : s; }
+  function lab(t) { return t.slice(0,2)+":"+t.slice(2); }
+  function statusOf(s) {
+    if (s.weekday === 0 || s.weekday === 6) return "weekend";
+    const t = s.hhmm;
+    if (t < "0915") return "pre";
+    if (t < "0930") return "auction";
+    if (t <= "1130") return "morning";
+    if (t < "1300") return "lunch";
+    if (t <= "1500") return "afternoon";
+    return "closed";
+  }
+  function statusLabel(st) {
+    return ({ weekend:"周末休市", pre:"未开盘", auction:"集合竞价", morning:"早盘交易中", lunch:"午间休市", afternoon:"午盘交易中", closed:"已收盘" })[st] || st;
+  }
+  function yi(n) { return n / 1e8; }
+  function fmtYi(n, d) { d = d ?? 0; return (n>0?"+":"") + n.toFixed(d) + "亿"; }
+  function fmtN(n, d) { return n.toLocaleString("zh-CN", { minimumFractionDigits: d??2, maximumFractionDigits: d??2 }); }
+  function fmtPct(n) { return (n>0?"+":"") + n.toFixed(2) + "%"; }
+  function fmtPts(n) { return (n>0?"+":"") + n.toFixed(2); }
+  function niceMax(v) {
+    v = Math.abs(v) || 100;
+    const mag = 10 ** Math.floor(Math.log10(v));
+    const r = v / mag;
+    const nice = r<=1?1:r<=2?2:r<=2.5?2.5:r<=4?4:r<=5?5:r<=8?8:10;
+    return nice * mag;
+  }
+  function niceTicks(min, max, count) {
+    const span = max - min || 1;
+    const step = niceMax(span / ((count||5) - 1));
+    const start = Math.floor(min / step) * step;
+    const ticks = [];
+    for (let t = start; t <= max + step*0.01; t += step) ticks.push(t);
+    return ticks;
+  }
+  function xAt(i, w) { return PAD.l + ((i+0.5)/TIMES.length)*(w-PAD.l-PAD.r); }
+  function yMap(v, min, max, top, bot) { return bot - ((v-min)/(max-min||1))*(bot-top); }
+
+  async function fetchText(url) {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const buf = await res.arrayBuffer();
+    const ct = res.headers.get("content-type") || "";
+    if (/gbk|gb2312|gb18030/i.test(ct)) {
+      try { return new TextDecoder("gb18030").decode(buf); } catch (e) {}
+    }
+    try { return new TextDecoder("utf-8").decode(buf); } catch (e) { return new TextDecoder("gb18030").decode(buf); }
+  }
+  async function fetchJson(url) { return JSON.parse(await fetchText(url)); }
+
+  function parseQuotes(body) {
+    const map = {};
+    body.split("v_").forEach((chunk) => {
+      const eq = chunk.indexOf("=");
+      if (eq < 0) return;
+      const symbol = chunk.slice(0, eq).trim();
+      if (!/^[a-z]{2}\d{6}$/.test(symbol)) return;
+      const q1 = chunk.indexOf('"', eq), q2 = chunk.indexOf('"', q1+1);
+      if (q1 < 0 || q2 < 0) return;
+      const f = chunk.slice(q1+1, q2).split("~");
+      if (f.length < 38) return;
+      map[symbol] = {
+        code: f[2], name: f[1], price:+f[3]||0, prevClose:+f[4]||0, open:+f[5]||0,
+        high:+f[33]||0, low:+f[34]||0, change:+f[31]||0, pct:+f[32]||0,
+        volume:+f[6]||0, amountWan:+f[37]||0
+      };
+    });
+    return map;
+  }
+  function parseMinute(symbol, payload) {
+    const node = (payload.data || {})[symbol] || {};
+    const rows = (node.data && node.data.data) || [];
+    const date = String((node.data && node.data.date) || "");
+    const minutes = [];
+    let pv = 0, pa = 0;
+    rows.forEach((row) => {
+      const p = String(row).trim().split(/\s+/);
+      if (p.length < 4) return;
+      const vol = +p[2]||0, amt = +p[3]||0;
+      minutes.push({ hhmm: p[0].padStart(4,"0"), price:+p[1]||0, volumeDelta: Math.max(0, vol-pv), amountDelta: Math.max(0, amt-pa) });
+      pv = vol; pa = amt;
+    });
+    return { date, prevClose: 0, minutes };
+  }
+  function parseMkline(symbol, payload, ymd) {
+    const rows = ((payload.data || {})[symbol] || {}).m1 || [];
+    const minutes = [];
+    rows.forEach((row) => {
+      const ts = String(row[0] || "");
+      if (!ts.startsWith(ymd)) return;
+      minutes.push({ hhmm: ts.slice(8,12), price: +row[2]||+row[1]||0, volumeDelta: +row[5]||0, amountDelta: 0 });
+    });
+    return { date: ymd, prevClose: +(((payload.data||{})[symbol]||{}).prec)||0, minutes };
+  }
+  function byHhmm(rows) {
+    const m = {};
+    rows.forEach((r) => { m[r.hhmm] = r; });
+    return m;
+  }
+  function avgPx(s) {
+    const px = s.minutes.map((x) => x.price).filter((n) => n>0);
+    return px.length ? px.reduce((a,b)=>a+b,0)/px.length : 1;
+  }
+  function yuanPerVol(s) {
+    const vol = s.minutes.reduce((a,b)=>a+b.volumeDelta,0);
+    const amt = s.minutes.reduce((a,b)=>a+b.amountDelta,0);
+    return vol>0 && amt>0 ? amt/vol : 0;
+  }
+  function snap(code, name, q) {
+    q = q || {};
+    const price = q.price||0, prev = q.prevClose||0;
+    return { code, name, price, prevClose: prev, open: q.open||0, high: q.high||0, low: q.low||0, change: price-prev, pct: prev?(price-prev)/prev*100:0, amountYi: (q.amountWan||0)/10000, volume: q.volume||0 };
+  }
+
+  function buildMinutes(white, yellow, shT, shY, szT, szY) {
+    const wm = byHhmm(white.minutes), ym = byHhmm(yellow.minutes);
+    const st = byHhmm(shT.minutes), sy = byHhmm(shY.minutes), zt = byHhmm(szT.minutes), zy = byHhmm(szY.minutes);
+    const yPrev = yellow.prevClose || white.prevClose, wPrev = white.prevClose;
+    let gapCum = 0, amountCum = 0, lastW = (white.minutes[0]||{}).price || wPrev, lastY = (yellow.minutes[0]||{}).price || 0;
+    return TIMES.map((hhmm) => {
+      if (wm[hhmm]) lastW = wm[hhmm].price;
+      if (ym[hhmm] && ym[hhmm].price > 0) lastY = ym[hhmm].price;
+      const yellowPx = lastY > 0 ? lastY : lastW;
+      const amountDelta = (st[hhmm]?.amountDelta||0) + (zt[hhmm]?.amountDelta||0);
+      const yestAmountDelta = (sy[hhmm]?.amountDelta||0) + (zy[hhmm]?.amountDelta||0);
+      const gapDelta = amountDelta - yestAmountDelta;
+      gapCum += gapDelta; amountCum += amountDelta;
+      return { hhmm, label: lab(hhmm), white: lastW, yellow: yellowPx, amountDelta, yestAmountDelta, gapDelta, gapCum, amountCum };
+    });
+  }
+  function lastTraded(mins) {
+    let last = 0;
+    mins.forEach((m,i) => { if (m.amountDelta>0) last = i; });
+    return last;
+  }
+  function intervals(mins, until) {
+    const eps = 8e6, out = [];
+    let i = 0;
+    while (i <= until) {
+      const sign = Math.abs(mins[i].gapDelta) < eps ? 0 : Math.sign(mins[i].gapDelta);
+      if (!sign) { i++; continue; }
+      let j = i, sum = 0;
+      while (j <= until) {
+        const s = Math.abs(mins[j].gapDelta) < eps ? sign : Math.sign(mins[j].gapDelta);
+        if (s !== sign) break;
+        sum += mins[j].gapDelta; j++;
+      }
+      out.push({ start: mins[i].label, end: mins[j-1].label, startIdx: i, endIdx: j-1, minutes: j-i, sumYi: yi(sum), speedYi: (j-i)>0 ? yi(sum)/(j-i) : 0, kind: sign>0?"up":"down" });
+      i = j;
+    }
+    return out.filter((x) => Math.abs(x.sumYi) >= 0.4);
+  }
+  function slope(mins, end, win) { return mins[end].gapCum - mins[Math.max(0, end-win)].gapCum; }
+  function speedsAround(mins, idx, until, win) {
+    win = win || 8;
+    const before = slope(mins, idx, win);
+    const afterEnd = Math.min(until, idx + win);
+    const span = Math.max(1, afterEnd - idx);
+    const after = mins[afterEnd].gapCum - mins[idx].gapCum;
+    return { beforeSpeedYi: yi(before)/win, afterSpeedYi: yi(after)/span, turnYi: yi(after) };
+  }
+  function inflections(mins, until) {
+    if (until < 16) return [];
+    const look = 12, minSwingYi = 45, minSep = 12, raw = [];
+    for (let i = 8; i <= until; i++) {
+      const lo = Math.max(0, i-look), hi = Math.min(until, i+look);
+      if (hi-lo < look) continue;
+      let mx = -1e99, mn = 1e99, mxI = lo, mnI = lo;
+      for (let j = lo; j <= hi; j++) {
+        const g = mins[j].gapCum;
+        if (g >= mx) { mx = g; mxI = j; }
+        if (g <= mn) { mn = g; mnI = j; }
+      }
+      const swing = yi(mx - mn);
+      if (swing < minSwingYi) continue;
+      if (mxI === i) raw.push({ i, kind:"max", swing });
+      if (mnI === i) raw.push({ i, kind:"min", swing });
+    }
+    const picked = [];
+    raw.forEach((r) => {
+      const last = picked[picked.length-1];
+      if (!last || r.i - last.i >= minSep) picked.push(r);
+      else if (r.swing > last.swing) picked[picked.length-1] = r;
+    });
+    const atClose = mins[until].hhmm === "1500";
+    const need = atClose ? 2 : 6;
+    return picked.map((p) => {
+      const from = p.kind==="max" ? "up" : "down", to = p.kind==="max" ? "down" : "up";
+      const spd = speedsAround(mins, p.i, until, 8);
+      const reversed = (to==="down" && spd.afterSpeedYi < -0.3) || (to==="up" && spd.afterSpeedYi > 0.3);
+      const atEdge = p.i <= 10 || p.i >= until - 2;
+      if (!reversed && !atEdge) return null;
+      const confirmed = until >= p.i + need && reversed;
+      return { idx: p.i, time: mins[p.i].label, gapYi: yi(mins[p.i].gapCum), confirmed, confirmTime: confirmed ? mins[Math.min(until, p.i+6)].label : null, from, to, ...spd };
+    }).filter(Boolean);
+  }
+  function gapMarks(mins, until, infs, peak, trough) {
+    const marks = [];
+    const peakIdx = mins.findIndex((m)=>m.label===peak.time);
+    const troughIdx = mins.findIndex((m)=>m.label===trough.time);
+    const near = (idx) => infs.find((inf) => Math.abs(inf.idx - idx) <= 3);
+    if (peakIdx>=0 && Math.abs(peak.gapYi)>=8) {
+      const hit = near(peakIdx), spd = hit || speedsAround(mins, peakIdx, until, 8);
+      marks.push({ kind:"peak", idx: peakIdx, time: peak.time, gapYi: peak.gapYi, title: hit ? "峰值 · "+(hit.from==="up"?"放量转缩量":"缩量转放量") : "峰值", from: hit?hit.from:null, to: hit?hit.to:null, beforeSpeedYi: spd.beforeSpeedYi, afterSpeedYi: spd.afterSpeedYi, turnYi: spd.turnYi, confirmed: hit?hit.confirmed:true, confirmTime: hit?hit.confirmTime:null });
+    }
+    if (troughIdx>=8 && Math.abs(trough.gapYi)>=8 && Math.abs(troughIdx-peakIdx)>3) {
+      const hit = near(troughIdx), spd = hit || speedsAround(mins, troughIdx, until, 8);
+      marks.push({ kind:"trough", idx: troughIdx, time: trough.time, gapYi: trough.gapYi, title: hit ? "谷值 · "+(hit.from==="up"?"放量转缩量":"缩量转放量") : "谷值", from: hit?hit.from:null, to: hit?hit.to:null, beforeSpeedYi: spd.beforeSpeedYi, afterSpeedYi: spd.afterSpeedYi, turnYi: spd.turnYi, confirmed: hit?hit.confirmed:true, confirmTime: hit?hit.confirmTime:null });
+    }
+    infs.forEach((inf) => {
+      if (marks.some((m)=>Math.abs(m.idx-inf.idx)<=3)) return;
+      marks.push({ kind:"inflection", idx: inf.idx, time: inf.time, gapYi: inf.gapYi, title: inf.from==="up"?"放量转缩量":"缩量转放量", from: inf.from, to: inf.to, beforeSpeedYi: inf.beforeSpeedYi, afterSpeedYi: inf.afterSpeedYi, turnYi: inf.turnYi, confirmed: inf.confirmed, confirmTime: inf.confirmTime });
+    });
+    return marks.sort((a,b)=>a.idx-b.idx);
+  }
+  function extrema(mins, until) {
+    let p = 0, t = 0;
+    for (let i = 1; i <= until; i++) {
+      if (mins[i].gapCum > mins[p].gapCum) p = i;
+      if (mins[i].gapCum < mins[t].gapCum) t = i;
+    }
+    return { peak: { time: mins[p].label, gapYi: yi(mins[p].gapCum) }, trough: { time: mins[t].label, gapYi: yi(mins[t].gapCum) } };
+  }
+  function assemble(args) {
+    const mins = args.minutes, until = lastTraded(mins), last = mins[until] || mins[0];
+    const infs = inflections(mins, until);
+    const inf = infs[infs.length-1] || null;
+    const gapYi = yi(last.gapCum);
+    const bias = Math.abs(gapYi)<8 ? "flat" : gapYi>0 ? "up" : "down";
+    let headline = "量能平衡", detail = "较昨日累计 " + gapYi.toFixed(0) + "亿";
+    if (inf) {
+      headline = inf.from === "up" ? "放量转缩量" : "缩量转放量";
+      detail = "拐点 " + inf.time + " " + fmtYi(inf.gapYi, 0) + (inf.confirmed ? "，" + inf.confirmTime + " 确认" : "，待确认");
+    } else if (gapYi > 12) { headline = "放量"; detail = "较昨日累计 " + fmtYi(gapYi,0) + "（放量）"; }
+    else if (gapYi < -12) { headline = "缩量"; detail = "较昨日累计 " + fmtYi(gapYi,0) + "（缩量）"; }
+    const ex = extrema(mins, until);
+    const spread = last.yellow - last.white;
+    const marks = gapMarks(mins, until, infs, ex.peak, ex.trough);
+    const events = [];
+    if (inf) events.push({ id:"inf", time: inf.time, kind:"拐点", title: headline, detail: inf.confirmed ? "拐点已确认" : "疑似拐点，等待确认", level: inf.confirmed?"high":"warn" });
+    if (Math.abs(gapYi) >= 200) events.push({ id:"gap", time: last.label, kind:"缺口", title: gapYi>0?"放量缺口扩大":"缩量缺口扩大", detail: "较昨日同期累计 " + fmtYi(gapYi,0), level:"warn" });
+    events.push({ id:"sum", time: last.label, kind:"摘要", title: "量能" + headline, detail: "白 " + last.white.toFixed(2) + " ／ 黄 " + last.yellow.toFixed(2) + " ／ 缺口 " + fmtYi(gapYi,0), level:"info" });
+    return {
+      asOf: args.asOf, asOfLabel: args.asOfLabel, tradeDate: args.tradeDate, tradeDateLabel: ymdFmt(args.tradeDate),
+      prevTradeDate: args.prevTradeDate, marketStatus: args.marketStatus, headline, headlineDetail: detail, gapYi, gapBias: bias,
+      totalAmountYi: yi(last.amountCum), yestAmountYi: yi(mins.slice(0, until+1).reduce((s,m)=>s+m.yestAmountDelta,0)),
+      white: last.white, yellow: last.yellow, spread, peak: ex.peak, trough: ex.trough, inflection: inf,
+      inflections: infs, gapMarks: marks,
+      breadth: args.breadth, indices: args.indices, minutes: mins, intervals: intervals(mins, until), events,
+      yellowNote: "橙：黄线 = 上证分时均价"
+    };
+  }
+
+  async function fetchTape() {
+    const now = stamp();
+    const st = statusOf(now);
+    const [qBody, shMin, szMin, shMk, szMk, shDailyJs, szDailyJs, jqTimeJs] = await Promise.all([
+      fetchText("https://qt.gtimg.cn/q=sh000001,sz399001,sz399006,sh000688,sh000852"),
+      fetchJson("https://proxy.finance.qq.com/ifzqgtimg/appstock/app/minute/query?code=sh000001"),
+      fetchJson("https://proxy.finance.qq.com/ifzqgtimg/appstock/app/minute/query?code=sz399001").catch(()=>({data:{}})),
+      fetchJson("https://ifzq.gtimg.cn/appstock/app/kline/mkline?param=sh000001,m1,,480").catch(()=>({data:{}})),
+      fetchJson("https://ifzq.gtimg.cn/appstock/app/kline/mkline?param=sz399001,m1,,480").catch(()=>({data:{}})),
+      fetchText("https://d.10jqka.com.cn/v6/line/hs_1A0001/01/last.js").catch(()=> ""),
+      fetchText("https://d.10jqka.com.cn/v6/line/hs_399001/01/last.js").catch(()=> ""),
+      fetchText("https://d.10jqka.com.cn/v6/time/hs_1A0001/last.js").catch(()=> ""),
+    ]);
+    const quotes = parseQuotes(qBody);
+    const shQ = quotes.sh000001, szQ = quotes.sz399001;
+    if (!shQ || !szQ) throw new Error("指数快照获取失败");
+    const shToday = parseMinute("sh000001", shMin);
+    const szToday = parseMinute("sz399001", szMin);
+    const tradeDate = shToday.date || now.ymd;
+    shToday.prevClose = shQ.prevClose;
+    const rows = ((shMk.data||{}).sh000001||{}).m1 || [];
+    const days = [...new Set(rows.map((r)=>String(r[0]).slice(0,8)))].filter((d)=>d<tradeDate).sort();
+    const yestDate = days[days.length-1] || "";
+    const shYestVol = yestDate ? parseMkline("sh000001", shMk, yestDate) : { date:"", prevClose: shQ.prevClose, minutes: [] };
+    const szYestVol = yestDate ? parseMkline("sz399001", szMk, yestDate) : { date:"", prevClose: szQ.prevClose, minutes: [] };
+    function jqDaily(js, ymd) {
+      const m = String(js||"").match(/\(({[\s\S]*})\)/);
+      if (!m) return null;
+      let last = null;
+      try {
+        String(JSON.parse(m[1]).data||"").split(";").forEach((part) => {
+          const f = part.split(",");
+          if (f.length >= 7 && f[0] === ymd) last = { amount: +f[6]||0, vol: +f[5]||0 };
+        });
+      } catch (e) {}
+      return last && last.amount > 0 ? last : null;
+    }
+    const shDay = jqDaily(shDailyJs, yestDate), szDay = jqDaily(szDailyJs, yestDate);
+    const shYv = shYestVol.minutes.reduce((s,m)=>s+m.volumeDelta,0);
+    const szYv = szYestVol.minutes.reduce((s,m)=>s+m.volumeDelta,0);
+    const shR = shDay && shYv > 0 ? shDay.amount / shYv : (yuanPerVol(shToday) || 1700);
+    const szR = szDay && szYv > 0 ? szDay.amount / szYv : (yuanPerVol(szToday) || 1600);
+    const shYest = { ...shYestVol, minutes: shYestVol.minutes.map((m)=>({ ...m, amountDelta: m.volumeDelta * shR })) };
+    const szYest = { ...szYestVol, minutes: szYestVol.minutes.map((m)=>({ ...m, amountDelta: m.volumeDelta * szR })) };
+    function jqAvg(js) {
+      const m = String(js||"").match(/\(({[\s\S]*})\)/);
+      if (!m) return [];
+      try {
+        const node = JSON.parse(m[1]).hs_1A0001 || {};
+        return String(node.data||"").split(";").map((part) => {
+          const f = part.split(",");
+          return f.length >= 4 ? { hhmm: f[0].padStart(4,"0"), price: +f[3]||0, volumeDelta: 0, amountDelta: 0 } : null;
+        }).filter((x) => x && x.price > 0);
+      } catch (e) { return []; }
+    }
+    const avgMins = jqAvg(jqTimeJs);
+    let yellowToday;
+    if (avgMins.length) yellowToday = { date: tradeDate, prevClose: shQ.prevClose, minutes: avgMins };
+    else {
+      let vol = 0, pxVol = 0;
+      yellowToday = { date: tradeDate, prevClose: shQ.prevClose, minutes: shToday.minutes.map((m) => {
+        vol += m.volumeDelta; pxVol += m.price * m.volumeDelta;
+        return { hhmm: m.hhmm, price: vol>0 ? pxVol/vol : m.price, volumeDelta: 0, amountDelta: 0 };
+      }) };
+    }
+    const minutes = buildMinutes(shToday, yellowToday, shToday, shYest, szToday, szYest);
+    const zs = ((shMin.data||{}).sh000001||{}).qt && ((shMin.data||{}).sh000001).qt.zhishu;
+    let breadth = null;
+    if (zs && zs.length >= 5) {
+      const up = +zs[2], flat = +zs[3], down = +zs[4];
+      if (up+flat+down >= 100) breadth = { up, flat, down };
+    }
+    const lastM = [...shToday.minutes].reverse().find((m)=>m.price>0);
+    return assemble({
+      asOf: now.iso, asOfLabel: lastM ? lab(lastM.hhmm) : now.label, tradeDate, prevTradeDate: yestDate,
+      marketStatus: st, indices: {
+        sh: snap("000001", shQ.name||"上证指数", shQ),
+        sz: snap("399001", szQ.name||"深证成指", szQ),
+        cyb: snap("399006", (quotes.sz399006||{}).name||"创业板指", quotes.sz399006),
+        kcb: snap("000688", (quotes.sh000688||{}).name||"科创50", quotes.sh000688),
+        zz1000: snap("000852", (quotes.sh000852||{}).name||"中证1000", quotes.sh000852)
+      }, minutes, breadth
+    });
+  }
+
+  function esc(s) {
+    return String(s)
+      .replace(/&/g, "\u0026amp;")
+      .replace(/</g, "\u0026lt;")
+      .replace(/>/g, "\u0026gt;")
+      .replace(/"/g, "\u0026quot;");
+  }
+
+  function gridX(w, h, top) {
+    return AXIS.map((hhmm) => {
+      const i = TIMES.indexOf(hhmm), x = xAt(i, w);
+      return `<line x1="${x}" x2="${x}" y1="${top}" y2="${h-PAD.b}" stroke="var(--line)"/>
+        <text x="${x}" y="${h-7}" text-anchor="middle" fill="var(--muted)" font-size="10" font-family="var(--mono, IBM Plex Mono, monospace)">${lab(hhmm)}</text>`;
+    }).join("");
+  }
+  function volumeSvg(tape, w) {
+    const h = 236, until = lastTraded(tape.minutes);
+    const extreme = Math.max(...tape.minutes.slice(0, until+1).map((m)=>Math.abs(yi(m.gapCum))), 40);
+    const max = niceMax(extreme * 1.08);
+    const top = 10, bot = h - PAD.b, zero = yMap(0, -max, max, top, bot);
+    const bw = ((w-PAD.l-PAD.r)/TIMES.length)*0.92;
+    const ticks = [-max, -max/2, 0, max/2, max];
+    const bars = tape.minutes.slice(0, until+1).map((m,i) => {
+      const x = xAt(i,w), y = yMap(yi(m.gapCum), -max, max, top, bot);
+      const yy = Math.min(y, zero), hh = Math.max(1.2, Math.abs(y-zero));
+      const fill = yi(m.gapCum)>=0 ? "var(--up)" : "var(--down)";
+      return `<rect x="${x-bw/2}" y="${yy}" width="${bw}" height="${hh}" fill="${fill}" opacity="0.92"/>`;
+    }).join("");
+    const yTicks = ticks.map((t) => {
+      const y = yMap(t, -max, max, top, bot);
+      const label = t>0 ? "+"+t.toFixed(0)+"亿" : t===0 ? "0" : t.toFixed(0)+"亿";
+      return `<line x1="${PAD.l}" x2="${w-PAD.r}" y1="${y}" y2="${y}" stroke="var(--line)"/>
+        <text x="${PAD.l-8}" y="${y+3}" text-anchor="end" fill="var(--muted)" font-size="10" font-family="IBM Plex Mono, monospace">${label}</text>`;
+    }).join("");
+    const pI = tape.minutes.findIndex((m)=>m.label===tape.peak.time);
+    let peak = "";
+    if (pI>=0) {
+      const x = xAt(pI,w), y = yMap(tape.peak.gapYi, -max, max, top, bot);
+      const text = tape.peak.time + " 峰值 " + fmtYi(tape.peak.gapYi,0);
+      const tw = Math.min(220, text.length*9+16);
+      const right = x + tw + 10 < w - PAD.r;
+      const tx = right ? x+8 : x-tw-8, ty = Math.max(6, y-18);
+      peak = `<line x1="${x}" x2="${right?tx:tx+tw}" y1="${y}" y2="${ty+8}" stroke="var(--ink-soft)"/>
+        <rect x="${tx}" y="${ty}" width="${tw}" height="16" rx="2" fill="var(--surface)" stroke="var(--line)"/>
+        <text x="${tx+6}" y="${ty+11.5}" fill="var(--ink)" font-size="10" font-family="IBM Plex Mono, monospace">${esc(text)}</text>`;
+    }
+    const marks = (tape.gapMarks||[]).map((mk) => {
+      const x = xAt(mk.idx, w), y = yMap(mk.gapYi, -max, max, top, bot);
+      const stroke = mk.to === "down" || mk.kind === "trough" ? "var(--down)" : "var(--up)";
+      const label = mk.kind==="peak" ? mk.time+" 峰值 "+fmtYi(mk.gapYi,0) : mk.kind==="trough" ? mk.time+" 谷值 "+fmtYi(mk.gapYi,0) : mk.time+" "+(mk.to==="down"?"转缩量":"转放量");
+      const tw = Math.min(220, label.length*9+16);
+      const right = x + tw + 10 < w - PAD.r;
+      const tx = right ? x+8 : x-tw-8, ty = Math.max(6, y-18);
+      const tag = mk.kind==="peak" ? "" : `<line x1="${x}" x2="${right?tx:tx+tw}" y1="${y}" y2="${ty+8}" stroke="var(--ink-soft)"/>
+        <rect x="${tx}" y="${ty}" width="${tw}" height="16" rx="2" fill="var(--surface)" stroke="var(--line)"/>
+        <text x="${tx+6}" y="${ty+11.5}" fill="var(--ink)" font-size="10" font-family="IBM Plex Mono, monospace">${esc(label)}</text>`;
+      return `<line x1="${x}" x2="${x}" y1="${top}" y2="${bot}" stroke="${stroke}" stroke-opacity="0.16" stroke-dasharray="3 3"/>
+        <polygon points="${x},${y-5.5} ${x+5.5},${y} ${x},${y+5.5} ${x-5.5},${y}" fill="var(--surface)" stroke="${stroke}" stroke-width="1.3"/>${tag}`;
+    }).join("");
+    return `<svg viewBox="0 0 ${w} ${h}" width="100%" height="${h}" style="cursor:crosshair">${yTicks}${gridX(w,h,top)}
+      <line x1="${PAD.l}" x2="${w-PAD.r}" y1="${zero}" y2="${zero}" stroke="var(--ink)" stroke-opacity="0.35"/>
+      ${bars}${peak}${marks}</svg>`;
+  }
+  function intervalSvg(tape, w) {
+    const h = 78, top = 8, bot = 52;
+    const boxes = tape.intervals.map((it) => {
+      const x1 = xAt(it.startIdx,w), x2 = xAt(it.endIdx,w);
+      const x = Math.min(x1,x2)-2, ww = Math.max(3, Math.abs(x2-x1)+4);
+      const fill = it.kind==="up"?"var(--up-soft)":"var(--down-soft)";
+      const stroke = it.kind==="up"?"var(--up)":"var(--down)";
+      const showFull = ww>=118 && it.minutes>=8;
+      const showAmt = ww>=36 && Math.abs(it.sumYi)>=8;
+      const label = showFull
+        ? `${it.start}-${it.end} ${it.kind==="up"?"放量":"缩量"} ${it.sumYi>0?"+":""}${it.sumYi.toFixed(0)}亿`
+        : `${it.sumYi>0?"+":""}${Math.abs(it.sumYi)>=10?it.sumYi.toFixed(0):it.sumYi.toFixed(1)}亿`;
+      const text = showAmt ? `<text x="${x+ww/2}" y="${(top+bot)/2+3}" text-anchor="middle" fill="${stroke}" font-size="${showFull?10:9}" font-family="IBM Plex Mono, monospace">${esc(label)}</text>` : "";
+      return `<rect x="${x}" y="${top}" width="${ww}" height="${bot-top}" rx="3" fill="${fill}"/>
+        <rect x="${x}" y="${top}" width="2.5" height="${bot-top}" fill="${stroke}"/>${text}`;
+    }).join("");
+    return `<svg viewBox="0 0 ${w} ${h}" width="100%" height="${h}">
+      <line x1="${PAD.l}" x2="${w-PAD.r}" y1="${(top+bot)/2}" y2="${(top+bot)/2}" stroke="var(--line)"/>
+      ${boxes}${gridX(w,h,top)}</svg>`;
+  }
+  function ywSvg(tape, w) {
+    const h = 268, until = lastTraded(tape.minutes);
+    const mins = tape.minutes.slice(0, until+1);
+    const lows = mins.map((m)=>Math.min(m.white,m.yellow));
+    const highs = mins.map((m)=>Math.max(m.white,m.yellow));
+    const minV = Math.min(...lows), maxV = Math.max(...highs);
+    const pad = (maxV-minV)*0.12 || 8;
+    const dMin = minV-pad, dMax = maxV+pad;
+    const top = 10, bot = h-PAD.b;
+    const ticks = niceTicks(dMin, dMax, 5);
+    function path(pick) {
+      return mins.map((m,i) => (i?"L":"M")+xAt(i,w).toFixed(2)+" "+yMap(pick(m), dMin, dMax, top, bot).toFixed(2)).join(" ");
+    }
+    const yTicks = ticks.map((t) => {
+      const y = yMap(t, dMin, dMax, top, bot);
+      return `<line x1="${PAD.l}" x2="${w-PAD.r}" y1="${y}" y2="${y}" stroke="var(--line)"/>
+        <text x="${PAD.l-8}" y="${y+3}" text-anchor="end" fill="var(--muted)" font-size="10" font-family="IBM Plex Mono, monospace">${t.toFixed(0)}</text>`;
+    }).join("");
+    return `<svg viewBox="0 0 ${w} ${h}" width="100%" height="${h}">${yTicks}${gridX(w,h,top)}
+      <path d="${path(m=>m.yellow)}" fill="none" stroke="var(--yellow-line)" stroke-width="1.8"/>
+      <path d="${path(m=>m.white)}" fill="none" stroke="var(--white-line)" stroke-width="1.8"/>
+    </svg>`;
+  }
+
+  function card(label, snap, extra) {
+    const up = snap.change >= 0;
+    return `<div class="card">
+      <div class="k">${esc(label)}</div>
+      <div class="v"><span class="px mono">${fmtN(snap.price)}</span><span class="mono ${up?"up":"down"}">${fmtPct(snap.pct)}</span></div>
+      <div class="v mono" style="font-size:11px;color:var(--muted)"><span>${fmtPts(snap.change)}</span><span>${esc(extra||"")}</span></div>
+    </div>`;
+  }
+
+  function render(tape) {
+    const live = tape.marketStatus==="morning"||tape.marketStatus==="afternoon"||tape.marketStatus==="auction";
+    document.getElementById("status").className = "pill" + (live?" live":"");
+    document.getElementById("status").textContent = statusLabel(tape.marketStatus);
+    document.getElementById("asof").textContent = tape.tradeDateLabel + " 截至 " + tape.asOfLabel;
+    const two = tape.indices.sh.amountYi + tape.indices.sz.amountYi;
+    const b = tape.breadth;
+    const w = Math.max(720, (document.querySelector(".board")||document.querySelector(".wrap")).clientWidth - 36);
+    const tone = tape.gapBias === "up" ? "up" : "down";
+    document.getElementById("root").innerHTML = `
+      <div class="grid">
+        ${card("上证指数", tape.indices.sh, "成交 "+tape.indices.sh.amountYi.toFixed(0)+"亿")}
+        ${card("深证成指", tape.indices.sz, "成交 "+tape.indices.sz.amountYi.toFixed(0)+"亿")}
+        ${card("创业板指", tape.indices.cyb, "成交 "+tape.indices.cyb.amountYi.toFixed(0)+"亿")}
+        ${card("科创50", tape.indices.kcb, "成交 "+tape.indices.kcb.amountYi.toFixed(0)+"亿")}
+        <div class="card"><div class="k">沪深成交额</div><div class="px mono" style="margin-top:4px">${two.toFixed(0)}亿</div>
+          <div class="mono" style="font-size:11px;color:var(--muted);margin-top:4px">较昨日同期 ${fmtYi(tape.gapYi,0)}</div></div>
+        <div class="card"><div class="k">涨跌家数</div>${b?`<div class="px mono" style="margin-top:4px"><span class="up">${b.up}</span><span style="color:var(--muted)"> / </span><span class="down">${b.down}</span></div><div class="mono" style="font-size:11px;color:var(--muted);margin-top:4px">平 ${b.flat}</div>`:"<div>暂无</div>"}</div>
+      </div>
+      <section class="board">
+        <div class="title">A股量能与黄白线 <span style="color:var(--muted);font-weight:400">|</span>
+          <span class="badge ${tone}">${esc(tape.headline)}</span>
+          ${tape.inflection?`<span style="color:var(--muted);font-weight:400">|</span><span style="font-weight:400;color:var(--ink-soft);font-size:13px">拐点 ${esc(tape.inflection.time)} ${fmtYi(tape.inflection.gapYi,0)}${tape.inflection.confirmed?"，"+tape.inflection.confirmTime+" 确认":"，待确认"}</span>`:""}
+          <span style="color:var(--muted);font-weight:400">|</span>
+          <span style="font-weight:400;color:var(--muted);font-size:13px">截至 ${esc(tape.asOfLabel)}</span>
+        </div>
+        <p class="hint">分钟成交额增量：红=较昨日同时分钟放量，绿=缩量；较昨日累计 ${fmtYi(tape.gapYi,0)}（${tape.gapBias==="up"?"放量":tape.gapBias==="down"?"缩量":"平衡"}）</p>
+        <p class="hint">较昨日累计成交额缺口（亿元）：红=累计放量，绿=累计缩量。菱形为量能拐点，悬停看转向详情</p>
+        ${volumeSvg(tape, w)}
+        <p class="hint">区间累计变化（按时间轴对齐：全天柱从 09:30 连续累计，13:00 承接早盘缺口）</p>
+        ${intervalSvg(tape, w)}
+        <div class="row hint">
+          <span>上证黄白线（蓝：白线 = 上证指数；橙：黄线 = 均价）</span>
+          <span class="mono">白 ${fmtN(tape.white)} | 黄 ${fmtN(tape.yellow)} | 黄白差 ${tape.spread>=0?"+":""}${tape.spread.toFixed(2)}</span>
+        </div>
+        ${ywSvg(tape, w)}
+        <p class="foot">${esc(tape.yellowNote)}。仅供研究参考，不构成投资建议。数据来源：交易所公开行情。</p>
+      </section>
+      <div class="cols">
+        <div class="panel">
+          <h3>拐点与预警</h3>
+          ${tape.events.slice().reverse().map((e)=>`<div class="ev"><span class="mono" style="color:var(--muted);width:48px;flex-shrink:0">${esc(e.time)}</span><div><div><span style="font-size:11px;color:var(--muted)">${esc(e.kind)}</span> <b>${esc(e.title)}</b></div><div style="color:var(--ink-soft);font-size:12px">${esc(e.detail)}</div></div></div>`).join("")}
+        </div>
+        <div class="panel">
+          <h3>今日量能解读</h3>
+          <div class="ev"><div><div class="k">量能结论</div><b>${esc(tape.headline)}</b><div style="color:var(--ink-soft);font-size:12px">${esc(tape.headlineDetail)}</div></div></div>
+          <div class="ev"><div><div class="k">沪深成交</div><b>${tape.totalAmountYi.toFixed(0)}亿</b><div style="color:var(--ink-soft);font-size:12px">昨日同期约 ${tape.yestAmountYi.toFixed(0)}亿，缺口 ${fmtYi(tape.gapYi,0)}</div></div></div>
+          <div class="ev"><div><div class="k">黄白结构</div><b>${tape.spread>=0?"黄线在上 · 现价低于均价":"白线在上 · 现价高于均价"}</b><div style="color:var(--ink-soft);font-size:12px">上证 ${fmtPct(tape.indices.sh.pct)}，均价 ${fmtN(tape.yellow)}，黄白差 ${tape.spread>=0?"+":""}${tape.spread.toFixed(2)}</div></div></div>
+        </div>
+      </div>`;
+    bindHover(tape, w);
+  }
+
+  function bindHover(tape, w) {
+    const tip = document.getElementById("tip");
+    const board = document.querySelector(".board");
+    if (!tip || !board) return;
+    const svgs = board.querySelectorAll("svg");
+    const volumeEl = svgs[0];
+    const intervalEl = svgs[1];
+    if (volumeEl) {
+      volumeEl.style.cursor = "crosshair";
+      volumeEl.onmousemove = (ev) => {
+        const rect = volumeEl.getBoundingClientRect();
+        const scale = w / rect.width;
+        const x = (ev.clientX - rect.left) * scale;
+        const inner = w - PAD.l - PAD.r;
+        const i = Math.round(((x - PAD.l) / inner) * TIMES.length - 0.5);
+        const marks = tape.gapMarks || [];
+        let mk = null, best = 5;
+        marks.forEach((d) => { const dd = Math.abs(d.idx - i); if (dd < best) { best = dd; mk = d; } });
+        if (!mk) { tip.style.display = "none"; return; }
+        const turn = mk.to === "down" ? "放量转缩量" : mk.to === "up" ? "缩量转放量" : mk.title;
+        const conf = mk.to ? (mk.confirmed ? " · "+(mk.confirmTime||"")+"已确认" : " · 待确认") : "";
+        tip.innerHTML = mk.time + " " + mk.title
+          + "<br>累计缺口 " + fmtYi(mk.gapYi,1)
+          + "<br>转向前 " + (mk.beforeSpeedYi>=0?"+":"") + mk.beforeSpeedYi.toFixed(1) + "亿/min"
+          + "<br>转向后 " + (mk.afterSpeedYi>=0?"+":"") + mk.afterSpeedYi.toFixed(1) + "亿/min"
+          + "<br>随后变化 " + fmtYi(mk.turnYi,1)
+          + (mk.to ? "<br>" + turn + conf : "");
+        tip.style.display = "block";
+        tip.style.left = Math.min(ev.clientX + 12, window.innerWidth - 240) + "px";
+        tip.style.top = Math.max(8, ev.clientY - 88) + "px";
+      };
+      volumeEl.onmouseleave = () => { tip.style.display = "none"; };
+    }
+    if (!intervalEl) return;
+    intervalEl.style.cursor = "crosshair";
+    intervalEl.onmousemove = (ev) => {
+      const rect = intervalEl.getBoundingClientRect();
+      const scale = w / rect.width;
+      const x = (ev.clientX - rect.left) * scale;
+      const inner = w - PAD.l - PAD.r;
+      const i = Math.round(((x - PAD.l) / inner) * TIMES.length - 0.5);
+      const it = tape.intervals.find((d) => i >= d.startIdx && i <= d.endIdx);
+      if (!it) { tip.style.display = "none"; return; }
+      const speed = it.speedYi != null ? it.speedYi : it.sumYi / Math.max(1, it.minutes);
+      const kind = it.kind === "up" ? "放量" : "缩量";
+      const amt = (it.sumYi > 0 ? "+" : "") + it.sumYi.toFixed(0) + "亿";
+      const spd = (speed > 0 ? "+" : "") + speed.toFixed(1) + "亿/min";
+      tip.textContent = it.start + "–" + it.end + " " + kind + " " + amt + " 速度 " + spd;
+      tip.style.display = "block";
+      tip.style.left = Math.min(ev.clientX + 12, window.innerWidth - 240) + "px";
+      tip.style.top = (ev.clientY - 36) + "px";
+    };
+    intervalEl.onmouseleave = () => { tip.style.display = "none"; };
+  }
+
+  let current = window.__TAPE__;
+  async function load() {
+    try {
+      const tape = await fetchTape();
+      current = tape;
+      render(tape);
+    } catch (err) {
+      if (current) render(current);
+      else document.getElementById("root").innerHTML = `<p class="err">行情获取失败：${esc(err.message||err)}。可先打开带缓存数据的导出文件。</p>`;
+    }
+  }
+  function save() {
+    if (!current) { alert("暂无数据可保存"); return; }
+    const payload = JSON.stringify(current).replace(/</g, "\\u003c");
+    const finish = (html) => {
+      html = html.replace("/*__TAPE_JSON__*/null", payload);
+      if (html.indexOf("<html") !== 0 && html.indexOf("<!DOCTYPE") !== 0) html = "<!DOCTYPE html>\n" + html;
+      const blob = new Blob([html], { type: "text/html;charset=utf-8" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "量能黄白线-" + current.tradeDate + "-" + current.asOfLabel.replace(":", "") + ".html";
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    };
+    fetch(location.href).then((r) => r.text()).then(finish).catch(() => finish(document.documentElement.outerHTML));
+  }
+
+  document.getElementById("btnRefresh").onclick = load;
+  document.getElementById("btnSave").onclick = save;
+  if (current) render(current);
+  load();
+  setInterval(load, 20000);
+})();
+  </script>
+</body>
+</html>

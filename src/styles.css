@@ -1,0 +1,80 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@theme {
+  --color-paper: #f3efe4;
+  --color-paper-2: #e8e2d3;
+  --color-surface: #fbf8f1;
+  --color-ink: #2c2a26;
+  --color-ink-soft: #5a554c;
+  --color-muted: #8d8679;
+  --color-line: #ddd6c7;
+  --color-line-strong: #cfc6b4;
+  --color-up: #c2473c;
+  --color-up-soft: #f1d5d0;
+  --color-down: #2f8f74;
+  --color-down-soft: #d2e8df;
+  --color-white-line: #3a6ea5;
+  --color-yellow-line: #c9942b;
+  --color-accent: #2c2a26;
+  --color-ring: #3a6ea5;
+
+  --font-sans: "Noto Sans SC", "Source Han Sans SC", "PingFang SC", "Hiragino Sans GB",
+    "Microsoft YaHei", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", "Noto Sans Mono", ui-monospace, monospace;
+
+  --text-2xs: 0.6875rem;
+  --text-xxs: 0.75rem;
+
+  --radius-xs: 4px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 18px;
+  --radius-xl: 24px;
+
+  --shadow-border: 0 0 0 1px rgba(44, 42, 38, 0.06), 0 1px 2px -1px rgba(44, 42, 38, 0.06),
+    0 2px 8px rgba(44, 42, 38, 0.04);
+}
+
+@layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  html,
+  body,
+  #app {
+    min-height: 100%;
+  }
+
+  body {
+    background: var(--color-paper);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+  }
+
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-ring);
+    outline-offset: 2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
