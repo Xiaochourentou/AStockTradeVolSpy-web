@@ -156,24 +156,74 @@ function windowStats(minutes: MinuteBar[], until: number, win: number) {
   return { from, start, end, gap, amount, yest, pricePts, pricePct };
 }
 
-function classifyVolumePrice(minutes: MinuteBar[], i: number): "stall" | "stabilize" | null {
+type TapeScale = {
+  yestMin: number;
+  gapStall: number;
+  gapStabilize: number;
+  swingYi: number;
+  legFloor: number;
+  burstFloor: number;
+  bandFloor: number;
+  turnGap: number;
+  markYi: number;
+  noun: string;
+};
+
+const INDEX_SCALE: TapeScale = {
+  yestMin: 4e7,
+  gapStall: 2,
+  gapStabilize: 1.2,
+  swingYi: 45,
+  legFloor: 160,
+  burstFloor: 120,
+  bandFloor: 40,
+  turnGap: 20,
+  markYi: 8,
+  noun: "指数",
+};
+
+function stockScale(minutes: MinuteBar[], until: number): TapeScale {
+  const amountYi = Math.max(0.2, yi(minutes[until]?.amountCum ?? 0));
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (let i = 0; i <= until; i++) {
+    const g = yi(minutes[i].gapCum);
+    if (g < lo) lo = g;
+    if (g > hi) hi = g;
+  }
+  const span = Math.max(0.2, hi - lo);
+  return {
+    yestMin: Math.max(5e5, (minutes[until]?.amountCum ?? 0) * 0.015),
+    gapStall: Math.max(0.03, amountYi * 0.015),
+    gapStabilize: Math.max(0.03, amountYi * 0.012),
+    swingYi: Math.max(0.08, span * 0.22),
+    legFloor: Math.max(0.12, span * 0.2),
+    burstFloor: Math.max(0.06, span * 0.08),
+    bandFloor: Math.max(0.04, span * 0.12),
+    turnGap: Math.max(0.05, span * 0.08),
+    markYi: Math.max(0.05, span * 0.12),
+    noun: "股价",
+  };
+}
+
+function classifyVolumePrice(minutes: MinuteBar[], i: number, scale: TapeScale = INDEX_SCALE): "stall" | "stabilize" | null {
   if (i < 20) return null;
   const cur = windowStats(minutes, i, 20);
   const prev = i >= 40 ? windowStats(minutes, i - 20, 20) : null;
   const open = minutes.find((m) => m.white > 0)?.white ?? 0;
   const dayPct = open > 0 ? ((minutes[i].white - open) / open) * 100 : 0;
-  const yestOk = cur.yest > 4e7;
+  const yestOk = cur.yest > scale.yestMin;
   const ratio = yestOk ? cur.amount / cur.yest : cur.gap > 0 ? 1.3 : 0.7;
   const gapYi = yi(cur.gap);
   const stall =
-    yestOk && ratio >= 1.18 && gapYi >= 2 && cur.pricePct <= 0.08 && cur.pricePct >= -0.35;
+    yestOk && ratio >= 1.18 && gapYi >= scale.gapStall && cur.pricePct <= 0.08 && cur.pricePct >= -0.35;
   if (stall) return "stall";
   const wasFalling = (prev && prev.pricePct <= -0.08) || dayPct <= -0.12;
-  const stabilize = yestOk && ratio <= 0.86 && gapYi <= -1.2 && cur.pricePct >= -0.03 && wasFalling;
+  const stabilize = yestOk && ratio <= 0.86 && gapYi <= -scale.gapStabilize && cur.pricePct >= -0.03 && wasFalling;
   return stabilize ? "stabilize" : null;
 }
 
-function spanDetail(minutes: MinuteBar[], kind: "stall" | "stabilize", from: number, to: number): string {
+function spanDetail(minutes: MinuteBar[], kind: "stall" | "stabilize", from: number, to: number, noun = "指数"): string {
   const cur = windowStats(minutes, to, 20);
   const ratio = cur.yest > 0 ? cur.amount / cur.yest : 1;
   const gapYi = yi(cur.gap);
@@ -181,14 +231,15 @@ function spanDetail(minutes: MinuteBar[], kind: "stall" | "stabilize", from: num
   const dayPct = open > 0 ? ((minutes[to].white - open) / open) * 100 : 0;
   const range = `${minutes[from].label}–${minutes[to].label}`;
   if (kind === "stall") {
-    return `${range} 放量 ${((ratio - 1) * 100).toFixed(0)}%（${gapYi >= 0 ? "+" : ""}${gapYi.toFixed(0)}亿），指数 ${cur.pricePct >= 0 ? "+" : ""}${cur.pricePct.toFixed(2)}%`;
+    return `${range} 放量 ${((ratio - 1) * 100).toFixed(0)}%（${gapYi >= 0 ? "+" : ""}${gapYi.toFixed(0)}亿），${noun} ${cur.pricePct >= 0 ? "+" : ""}${cur.pricePct.toFixed(2)}%`;
   }
-  return `${range} 缩量 ${((1 - ratio) * 100).toFixed(0)}%（${gapYi.toFixed(0)}亿），指数 ${cur.pricePct >= 0 ? "+" : ""}${cur.pricePct.toFixed(2)}%，日内 ${dayPct >= 0 ? "+" : ""}${dayPct.toFixed(2)}%`;
+  return `${range} 缩量 ${((1 - ratio) * 100).toFixed(0)}%（${gapYi.toFixed(0)}亿），${noun} ${cur.pricePct >= 0 ? "+" : ""}${cur.pricePct.toFixed(2)}%，日内 ${dayPct >= 0 ? "+" : ""}${dayPct.toFixed(2)}%`;
 }
 
 export function detectVolumePrice(
   minutes: MinuteBar[],
   until: number,
+  scale: TapeScale = INDEX_SCALE,
 ): {
   stall: boolean;
   stabilize: boolean;
@@ -209,12 +260,12 @@ export function detectVolumePrice(
       toIdx: to,
       fromTime: minutes[open.from].label,
       toTime: minutes[to].label,
-      detail: spanDetail(minutes, open.kind, open.from, to),
+      detail: spanDetail(minutes, open.kind, open.from, to, scale.noun),
     });
     open = null;
   };
   for (let i = 20; i <= until; i++) {
-    const kind = classifyVolumePrice(minutes, i);
+    const kind = classifyVolumePrice(minutes, i, scale);
     if (open && kind === open.kind) continue;
     if (open) flush(i - 1);
     if (kind) open = { kind, from: i };
@@ -250,10 +301,10 @@ function speedsAround(minutes: MinuteBar[], idx: number, until: number, win = 8)
   };
 }
 
-export function detectInflections(minutes: MinuteBar[], until: number): Inflection[] {
+export function detectInflections(minutes: MinuteBar[], until: number, scale: TapeScale = INDEX_SCALE): Inflection[] {
   if (until < 16) return [];
   const look = 12;
-  const minSwingYi = 45;
+  const minSwingYi = scale.swingYi;
   const minSep = 12;
   const raw: { i: number; kind: "max" | "min"; swing: number }[] = [];
 
@@ -321,7 +372,7 @@ export function detectInflection(minutes: MinuteBar[], until: number): Inflectio
   return all[all.length - 1] ?? null;
 }
 
-export function detectMajorTurns(minutes: MinuteBar[], until: number): MajorTurn[] {
+export function detectMajorTurns(minutes: MinuteBar[], until: number, scale: TapeScale = INDEX_SCALE): MajorTurn[] {
   if (until < 25) return [];
   const g = (i: number) => yi(minutes[i].gapCum);
   let lo = Infinity;
@@ -331,8 +382,8 @@ export function detectMajorTurns(minutes: MinuteBar[], until: number): MajorTurn
     if (v < lo) lo = v;
     if (v > hi) hi = v;
   }
-  const legMin = Math.max(160, (hi - lo) * 0.18);
-  const burstMin = Math.max(120, (hi - lo) * 0.06);
+  const legMin = Math.max(scale.legFloor, (hi - lo) * 0.18);
+  const burstMin = Math.max(scale.burstFloor, (hi - lo) * 0.06);
   const lookBack = 20;
   const horizon = 10;
   const raw: MajorTurn[] = [];
@@ -346,7 +397,7 @@ export function detectMajorTurns(minutes: MinuteBar[], until: number): MajorTurn
       if (v < backMin) backMin = v;
       if (v > backMax) backMax = v;
     }
-    const band = Math.max(40, (backMax - backMin) * 0.5);
+    const band = Math.max(scale.bandFloor, (backMax - backMin) * 0.5);
     const nearLow = here <= backMin + band;
     const nearHigh = here >= backMax - band;
     const soon = g(i + horizon) - here;
@@ -406,8 +457,8 @@ export function detectMajorTurns(minutes: MinuteBar[], until: number): MajorTurn
       kept.push(turn);
       continue;
     }
-    if (turn.to === "up" && turn.gapYi < prev.gapYi - 20) kept[kept.length - 1] = turn;
-    if (turn.to === "down" && turn.gapYi > prev.gapYi + 20) kept[kept.length - 1] = turn;
+    if (turn.to === "up" && turn.gapYi < prev.gapYi - scale.turnGap) kept[kept.length - 1] = turn;
+    if (turn.to === "down" && turn.gapYi > prev.gapYi + scale.turnGap) kept[kept.length - 1] = turn;
   }
   return kept;
 }
@@ -419,6 +470,7 @@ export function buildGapMarks(
   peak: { time: string; gapYi: number },
   trough: { time: string; gapYi: number },
   majorTurns: MajorTurn[] = [],
+  markYi = 8,
 ): GapMark[] {
   const marks: GapMark[] = [];
   const peakIdx = minutes.findIndex((m) => m.label === peak.time);
@@ -426,7 +478,7 @@ export function buildGapMarks(
 
   const nearInflection = (idx: number) => inflections.find((inf) => Math.abs(inf.idx - idx) <= 3);
 
-  if (peakIdx >= 0 && peakIdx <= until && Math.abs(peak.gapYi) >= 8) {
+  if (peakIdx >= 0 && peakIdx <= until && Math.abs(peak.gapYi) >= markYi) {
     const hit = nearInflection(peakIdx);
     const spd = hit ?? speedsAround(minutes, peakIdx, until);
     marks.push({
@@ -445,7 +497,7 @@ export function buildGapMarks(
     });
   }
 
-  if (troughIdx >= 8 && troughIdx <= until && Math.abs(trough.gapYi) >= 8 && Math.abs(troughIdx - peakIdx) > 3) {
+  if (troughIdx >= 8 && troughIdx <= until && Math.abs(trough.gapYi) >= markYi && Math.abs(troughIdx - peakIdx) > 3) {
     const hit = nearInflection(troughIdx);
     const spd = hit ?? speedsAround(minutes, troughIdx, until);
     marks.push({
@@ -699,6 +751,63 @@ export function buildEvents(args: {
   return events;
 }
 
+function stockMoveEvents(minutes: MinuteBar[], until: number): TapeEvent[] {
+  const events: TapeEvent[] = [];
+  const open = minutes.find((minute) => minute.white > 0)?.white ?? 0;
+  if (open <= 0 || until < 1) return events;
+  const levels = [3, 5, 7, 9];
+  let crossedUp = 0;
+  let crossedDown = 0;
+  for (let i = 1; i <= until; i++) {
+    const pct = ((minutes[i].white - open) / open) * 100;
+    for (const level of levels) {
+      if (pct >= level && crossedUp < level) {
+        crossedUp = level;
+        events.push({
+          id: `day-up-${level}`,
+          time: minutes[i].label,
+          kind: "major",
+          title: `上涨越过 ${level}%`,
+          detail: `现价 ${minutes[i].white.toFixed(2)}，较开盘 +${pct.toFixed(2)}%`,
+          level: "high",
+          importance: "important",
+        });
+      }
+      if (pct <= -level && crossedDown < level) {
+        crossedDown = level;
+        events.push({
+          id: `day-down-${level}`,
+          time: minutes[i].label,
+          kind: "major",
+          title: `下跌越过 ${level}%`,
+          detail: `现价 ${minutes[i].white.toFixed(2)}，较开盘 ${pct.toFixed(2)}%`,
+          level: "high",
+          importance: "important",
+        });
+      }
+    }
+    if (i < 5) continue;
+    const base = minutes[i - 5].white;
+    const prevBase = minutes[i - 6]?.white ?? 0;
+    if (base <= 0) continue;
+    const move = ((minutes[i].white - base) / base) * 100;
+    const prevMove = prevBase > 0 ? ((minutes[i - 1].white - prevBase) / prevBase) * 100 : 0;
+    if (Math.abs(move) >= 2 && Math.abs(prevMove) < 2) {
+      const up = move > 0;
+      events.push({
+        id: `fast-${up ? "up" : "down"}-${minutes[i].hhmm}`,
+        time: minutes[i].label,
+        kind: "major",
+        title: up ? "5分钟快速拉升" : "5分钟快速下跌",
+        detail: `5分钟 ${move >= 0 ? "+" : ""}${move.toFixed(2)}%，现价 ${minutes[i].white.toFixed(2)}`,
+        level: "high",
+        importance: "important",
+      });
+    }
+  }
+  return events;
+}
+
 export function assembleTape(args: {
   asOf: string;
   asOfLabel: string;
@@ -719,17 +828,21 @@ export function assembleTape(args: {
   indices: Tape["indices"];
   minutes: MinuteBar[];
   breadth: Tape["breadth"];
+  profile?: "index" | "stock";
+  subject?: "index" | "stock";
+  symbol?: string;
 }): Tape {
   const until = lastTradedIndex(args.minutes);
   const last = args.minutes[until] ?? args.minutes[0];
-  const inflections = detectInflections(args.minutes, until);
+  const scale = args.profile === "stock" ? stockScale(args.minutes, until) : INDEX_SCALE;
+  const inflections = detectInflections(args.minutes, until, scale);
   const inflection = inflections[inflections.length - 1] ?? null;
-  const volPrice = detectVolumePrice(args.minutes, until);
-  const majorTurns = detectMajorTurns(args.minutes, until);
+  const volPrice = detectVolumePrice(args.minutes, until, scale);
+  const majorTurns = detectMajorTurns(args.minutes, until, scale);
   const major = majorTurns[majorTurns.length - 1] ?? null;
   const { headline, detail, bias } = buildHeadline(args.minutes, until, inflection, volPrice, major);
   const { peak, trough } = findExtrema(args.minutes, until);
-  const gapMarks = buildGapMarks(args.minutes, until, inflections, peak, trough, majorTurns);
+  const gapMarks = buildGapMarks(args.minutes, until, inflections, peak, trough, majorTurns, scale.markYi);
   const gapYi = yi(last?.gapCum ?? 0);
   const spread = (last?.yellow ?? 0) - (last?.white ?? 0);
   const intervals = buildIntervals(args.minutes, until);
@@ -743,6 +856,7 @@ export function assembleTape(args: {
     volPrice,
     majorTurns,
   });
+  if (args.profile === "stock") events.push(...stockMoveEvents(args.minutes, until));
 
   const yestAmountYi = yi(
     args.minutes.slice(0, until + 1).reduce((s, m) => s + m.yestAmountDelta, 0),
@@ -758,6 +872,8 @@ export function assembleTape(args: {
     source: args.source,
     replay: args.replay ?? false,
     market: args.market,
+    subject: args.subject ?? "index",
+    symbol: args.symbol,
     marketLabel: args.marketLabel,
     boardTitle: args.boardTitle,
     amountLabel: args.amountLabel,

@@ -1,9 +1,12 @@
 import { useEffect, useState } from "react";
-import { getWatchBoard, searchStocks } from "@/lib/market/functions";
+import { getStockTape, getWatchBoard, searchStocks } from "@/lib/market/functions";
+import type { Tape } from "@/lib/market/types";
 import { useSettings, type WatchItem } from "@/lib/store";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+import { TapeCharts } from "./TapeCharts";
+import { useTapeAlerts } from "./useTapeAlerts";
 
 type Row = {
   symbol: string;
@@ -21,12 +24,17 @@ export function WatchList() {
   const setFuyaoKey = useSettings((s) => s.setFuyaoKey);
   const addWatch = useSettings((s) => s.addWatch);
   const removeWatch = useSettings((s) => s.removeWatch);
+  const stockAlerts = useSettings((s) => s.rules.stockAlerts);
+  const alertStocks = useSettings((s) => s.rules.alertStocks);
+  const setAlertStock = useSettings((s) => s.setAlertStock);
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<WatchItem[]>([]);
   const [searching, setSearching] = useState(false);
   const [rows, setRows] = useState<Row[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [keyDraft, setKeyDraft] = useState(fuyaoKey);
+  const [open, setOpen] = useState<string | null>(null);
+  const [tapes, setTapes] = useState<Record<string, Tape>>({});
 
   useEffect(() => {
     setKeyDraft(fuyaoKey);
@@ -91,6 +99,50 @@ export function WatchList() {
     };
   }, [watchlist, fuyaoKey]);
 
+  useEffect(() => {
+    const symbols = watchlist.map((item) => item.symbol);
+    if (!symbols.length) {
+      setTapes({});
+      return;
+    }
+    let cancel = false;
+    const pull = () => {
+      void Promise.all(
+        watchlist.map(async (item) => {
+          try {
+            const tape = await getStockTape({ data: { symbol: item.symbol, name: item.name, fuyaoKey } });
+            return [item.symbol, tape] as const;
+          } catch {
+            return null;
+          }
+        }),
+      ).then((pairs) => {
+        if (cancel) return;
+        setTapes((prev) => {
+          const next: Record<string, Tape> = {};
+          for (const pair of pairs) {
+            if (pair) next[pair[0]] = pair[1];
+            else if (prev[watchlist.find((item) => item.symbol === pair)?.symbol ?? ""]) {
+              /* keep previous */
+            }
+          }
+          for (const item of watchlist) {
+            if (!next[item.symbol] && prev[item.symbol]) next[item.symbol] = prev[item.symbol];
+          }
+          return next;
+        });
+      });
+    };
+    pull();
+    const timer = window.setInterval(pull, 20000);
+    return () => {
+      cancel = true;
+      window.clearInterval(timer);
+    };
+  }, [watchlist, fuyaoKey]);
+
+  useTapeAlerts(Object.values(tapes));
+
   const bySymbol = new Map(rows.map((row) => [row.symbol, row]));
 
   return (
@@ -98,7 +150,7 @@ export function WatchList() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h3 className="text-sm font-semibold tracking-tight">个股监控</h3>
-          <p className="text-2xs text-muted">按代码或名称搜索添加，对比该股昨日同一分钟的成交额。</p>
+          <p className="text-2xs text-muted">点开个股查看和指数相同的分时、量能图。异动可按只股票推送。</p>
         </div>
         <form
           className="flex items-center gap-2"
@@ -157,27 +209,58 @@ export function WatchList() {
         <ul className="mt-3 divide-y divide-line">
           {watchlist.map((item) => {
             const row = bySymbol.get(item.symbol);
-            const up = (row?.pct ?? 0) >= 0;
+            const tape = tapes[item.symbol];
+            const up = (row?.pct ?? tape?.indices.sh.pct ?? 0) >= 0;
             const loose = (row?.gapPct ?? 0) >= 0;
+            const pushOn = stockAlerts !== false && alertStocks?.[item.symbol] !== false;
+            const shown = open === item.symbol;
             return (
-              <li key={item.symbol} className="flex flex-wrap items-center gap-3 py-2 text-sm">
-                <div className="min-w-36">
-                  <div className="font-medium">{item.name}</div>
-                  <div className="font-mono text-2xs text-muted">{item.symbol.slice(2)}</div>
+              <li key={item.symbol} className="py-2 text-sm">
+                <div className="flex flex-wrap items-center gap-3">
+                  <button type="button" className="min-w-36 text-left" onClick={() => setOpen(shown ? null : item.symbol)}>
+                    <div className="font-medium">{item.name}</div>
+                    <div className="font-mono text-2xs text-muted">{item.symbol.slice(2)} · {shown ? "收起图表" : "展开图表"}</div>
+                  </button>
+                  <div className={cn("font-mono", up ? "text-up" : "text-down")}>
+                    {row ? row.price.toFixed(2) : tape ? tape.white.toFixed(2) : "—"}
+                    <span className="ml-1 text-xs">
+                      {row ? `${row.pct >= 0 ? "+" : ""}${row.pct.toFixed(2)}%` : tape ? `${tape.indices.sh.pct >= 0 ? "+" : ""}${tape.indices.sh.pct.toFixed(2)}%` : ""}
+                    </span>
+                  </div>
+                  <div className="font-mono text-xs text-ink-soft">
+                    {row ? `${row.amountYi.toFixed(1)}亿` : tape ? `${tape.totalAmountYi.toFixed(1)}亿` : "加载中"}
+                  </div>
+                  <div className={cn("text-xs", row?.gapPct == null ? "text-muted" : loose ? "text-up" : "text-down")}>
+                    {row?.gapPct == null ? "昨日同期 —" : `${loose ? "放量" : "缩量"} ${row.gapPct >= 0 ? "+" : ""}${row.gapPct.toFixed(1)}%`}
+                  </div>
+                  <label className="inline-flex items-center gap-1 text-2xs text-ink-soft">
+                    <input
+                      type="checkbox"
+                      className="size-3.5 accent-[var(--color-ink)]"
+                      checked={pushOn}
+                      onChange={(event) => setAlertStock(item.symbol, event.target.checked)}
+                    />
+                    推送
+                  </label>
+                  <button type="button" className="ml-auto text-2xs text-muted hover:text-ink" onClick={() => removeWatch(item.symbol)}>
+                    移除
+                  </button>
                 </div>
-                <div className={cn("font-mono", up ? "text-up" : "text-down")}>
-                  {row ? row.price.toFixed(2) : "—"}
-                  <span className="ml-1 text-xs">{row ? `${row.pct >= 0 ? "+" : ""}${row.pct.toFixed(2)}%` : ""}</span>
-                </div>
-                <div className="font-mono text-xs text-ink-soft">
-                  {row ? `${row.amountYi.toFixed(1)}亿` : "加载中"}
-                </div>
-                <div className={cn("text-xs", row?.gapPct == null ? "text-muted" : loose ? "text-up" : "text-down")}>
-                  {row?.gapPct == null ? "昨日同期 —" : `${loose ? "放量" : "缩量"} ${row.gapPct >= 0 ? "+" : ""}${row.gapPct.toFixed(1)}%`}
-                </div>
-                <button type="button" className="ml-auto text-2xs text-muted hover:text-ink" onClick={() => removeWatch(item.symbol)}>
-                  移除
-                </button>
+                {shown ? (
+                  <div className="mt-2 rounded-md bg-paper/60 px-2 py-2">
+                    {tape ? (
+                      <>
+                        <p className="mb-1 text-2xs text-muted">
+                          {tape.caption} · 截至 {tape.asOfLabel}
+                          {tape.yestComplete ? "" : " · 昨日分时不全"}
+                        </p>
+                        <TapeCharts tape={tape} />
+                      </>
+                    ) : (
+                      <p className="py-6 text-center text-xs text-muted">正在读取分时…</p>
+                    )}
+                  </div>
+                ) : null}
               </li>
             );
           })}

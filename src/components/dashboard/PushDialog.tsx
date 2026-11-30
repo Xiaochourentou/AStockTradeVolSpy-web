@@ -198,7 +198,18 @@ export function PushDialog({
             <Switch checked={rules.importantOnly !== false} onCheckedChange={(v) => setRules({ importantOnly: v })} />
           </div>
         </div>
-        <p className="mb-3 text-2xs text-muted">重要变化单独推送；其余为一般通知。标题和正文都会带上指数名称。</p>
+        <div className="mb-4 rounded-md bg-paper/80 p-3">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <div className="text-sm font-medium">推送个股异动</div>
+              <p className="text-2xs text-muted">
+                监控列表里的个股出现快速涨跌、放量滞涨、缩量止跌或量能转折时推送。每只股票可以单独关闭。
+              </p>
+            </div>
+            <Switch checked={rules.stockAlerts !== false} onCheckedChange={(v) => setRules({ stockAlerts: v })} />
+          </div>
+        </div>
+        <p className="mb-3 text-2xs text-muted">重要变化单独推送；其余为一般通知。标题和正文都会带上指数或个股名称。</p>
         <div className="mb-4 flex flex-wrap gap-x-4 gap-y-2">
           {MARKET_TAB_LIST.map((def) => (
             <label key={def.id} className="inline-flex items-center gap-1.5 text-sm">

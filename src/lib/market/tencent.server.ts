@@ -1,1 +1,1 @@
-export { fetchReplayTape, fetchTape, fetchWatchBoard, listReplayDates } from "./tencent";
+export { fetchReplayTape, fetchStockTape, fetchTape, fetchWatchBoard, listReplayDates } from "./tencent";

@@ -116,6 +116,8 @@ export type Tape = {
   source: "live" | "partial";
   replay: boolean;
   market: MarketScope;
+  subject?: "index" | "stock";
+  symbol?: string;
   marketLabel: string;
   boardTitle: string;
   amountLabel: string;

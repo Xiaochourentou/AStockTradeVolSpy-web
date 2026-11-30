@@ -48,9 +48,12 @@ export function useTapeAlerts(tapes: Tape[]) {
     const { rules, push, wasFired, markFired } = useSettings.getState();
     for (const tape of tapes) {
       if (!tape || tape.replay) continue;
-      const key = tape.market;
+      const key = tape.subject === "stock" && tape.symbol ? `stock:${tape.symbol}` : tape.market;
       const live = isTradingHours(tape.marketStatus);
-      const watch = rules.alertMarkets?.[tape.market] !== false;
+      const watch =
+        tape.subject === "stock"
+          ? rules.stockAlerts !== false && rules.alertStocks?.[tape.symbol ?? ""] !== false
+          : rules.alertMarkets?.[tape.market] !== false;
 
       if (!primed.current.has(key)) {
         primed.current.add(key);

@@ -27,6 +27,8 @@ export type AlertRules = {
   /** 用户改过预警规则后才锁住 importantOnly，避免旧的默认关闭盖掉新默认。 */
   importantOnlySet?: boolean;
   alertMarkets: Record<MarketScope, boolean>;
+  stockAlerts: boolean;
+  alertStocks: Record<string, boolean>;
 };
 
 export type InboxItem = {
@@ -68,6 +70,7 @@ type SettingsState = {
   setQmsg: (patch: Partial<PushSettings["qmsg"]>) => void;
   setWebhook: (patch: Partial<PushSettings["webhook"]>) => void;
   setRules: (patch: Partial<AlertRules>) => void;
+  setAlertStock: (symbol: string, on: boolean) => void;
   setFuyaoKey: (key: string) => void;
   addWatch: (item: WatchItem) => void;
   removeWatch: (symbol: string) => void;
@@ -109,6 +112,8 @@ const defaultRules: AlertRules = {
   major: true,
   importantOnly: true,
   alertMarkets: { overview: true, hs: true, cyb: true, star: true, bse: true },
+  stockAlerts: true,
+  alertStocks: {},
 };
 
 const INBOX_CAP = 80;
@@ -135,6 +140,13 @@ export const useSettings = create<SettingsState>()(
       setWebhook: (patch) =>
         set({ push: { ...get().push, webhook: { ...get().push.webhook, ...patch } } }),
       setRules: (patch) => set({ rules: { ...get().rules, ...patch, importantOnlySet: true } }),
+      setAlertStock: (symbol, on) =>
+        set({
+          rules: {
+            ...get().rules,
+            alertStocks: { ...get().rules.alertStocks, [symbol.toLowerCase()]: on },
+          },
+        }),
       setFuyaoKey: (key) => set({ dataSource: { fuyaoKey: key.trim() } }),
       addWatch: (item) => {
         const symbol = item.symbol.trim().toLowerCase();
@@ -185,6 +197,8 @@ export const useSettings = create<SettingsState>()(
           rules: (() => {
             const saved = { ...current.rules, ...p.rules };
             if (!p.rules?.importantOnlySet) saved.importantOnly = true;
+            if (saved.stockAlerts == null) saved.stockAlerts = true;
+            saved.alertStocks = { ...current.rules.alertStocks, ...p.rules?.alertStocks };
             return saved;
           })(),
           fired: { ...current.fired, ...p.fired },
