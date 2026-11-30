@@ -110,3 +110,21 @@ export async function stockDayTurnover(key: string, symbol: string, ymd: string)
   const row = (data.item ?? []).find((item) => ymdFromMs(item.date_ms) === ymd);
   return row?.turnover && row.turnover > 0 ? row.turnover : 0;
 }
+
+export async function probeFuyaoKey(key: string): Promise<{ ok: boolean; message: string }> {
+  const token = key.trim();
+  if (!token) return { ok: false, message: "未填写 Key" };
+  try {
+    const res = await fetch(
+      `${BASE}/api/meta/tickers/search?q=${encodeURIComponent("平安")}&asset_type=a-share&limit=1`,
+      { headers: { "X-api-key": token, Accept: "application/json" } },
+    );
+    if (res.status === 401 || res.status === 403) return { ok: false, message: "Key 无效" };
+    if (!res.ok) return { ok: false, message: `验证失败（HTTP ${res.status}）` };
+    const body = (await res.json()) as { code?: number; message?: string };
+    if (body.code === 0) return { ok: true, message: "Key 有效" };
+    return { ok: false, message: body.message || "Key 无效" };
+  } catch {
+    return { ok: false, message: "验证失败，网络不可用" };
+  }
+}

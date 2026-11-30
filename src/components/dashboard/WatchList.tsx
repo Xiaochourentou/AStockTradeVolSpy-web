@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { getStockTape, getWatchBoard, searchStocks } from "@/lib/market/functions";
+import { getStockTape, getWatchBoard, searchStocks, testFuyaoKey } from "@/lib/market/functions";
 import type { Tape } from "@/lib/market/types";
 import { useSettings, type WatchItem } from "@/lib/store";
 import { Button } from "@/components/ui/button";
@@ -33,6 +33,8 @@ export function WatchList() {
   const [rows, setRows] = useState<Row[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [keyDraft, setKeyDraft] = useState(fuyaoKey);
+  const [keyTest, setKeyTest] = useState<{ ok: boolean; message: string } | null>(null);
+  const [testingKey, setTestingKey] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
   const [tapes, setTapes] = useState<Record<string, Tape>>({});
 
@@ -170,6 +172,28 @@ export function WatchList() {
           <Button type="submit" size="sm" variant="outline">
             保存 Key
           </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={testingKey}
+            onClick={() => {
+              setTestingKey(true);
+              setKeyTest(null);
+              void testFuyaoKey({ data: { fuyaoKey: keyDraft } })
+                .then((result) => {
+                  setKeyTest(result);
+                  if (result.ok) setFuyaoKey(keyDraft);
+                })
+                .catch((err: unknown) => {
+                  setKeyTest({ ok: false, message: err instanceof Error ? err.message : "验证失败" });
+                })
+                .finally(() => setTestingKey(false));
+            }}
+          >
+            {testingKey ? "测试中…" : "测试 Key"}
+          </Button>
+          {keyTest ? <span className={keyTest.ok ? "text-xs text-up" : "text-xs text-down"}>{keyTest.message}</span> : null}
         </form>
       </div>
       <div className="relative mt-3 max-w-md">

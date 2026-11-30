@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { readFileSync } from "node:fs";
 import { z } from "zod";
-import { searchTickers } from "./fuyao";
+import { searchTickers, probeFuyaoKey } from "./fuyao";
 import { fetchReplayTape, fetchStockTape, fetchTape, fetchWatchBoard, listReplayDates } from "./tencent.server";
 import { MARKET_SCOPES } from "./scopes";
 
@@ -52,6 +52,12 @@ export const getStockTape = createServerFn({ method: "GET" })
   )
   .handler(async ({ data }) => {
     return fetchStockTape(data.symbol, data.name ?? "", data.fresh === true, serverFuyaoKey(data.fuyaoKey));
+  });
+
+export const testFuyaoKey = createServerFn({ method: "GET" })
+  .validator(z.object({ fuyaoKey: z.string().max(200) }))
+  .handler(async ({ data }) => {
+    return probeFuyaoKey(data.fuyaoKey);
   });
 
 export const searchStocks = createServerFn({ method: "GET" })

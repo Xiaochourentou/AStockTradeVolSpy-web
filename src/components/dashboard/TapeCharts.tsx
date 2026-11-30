@@ -15,6 +15,15 @@ type Hover = {
 } | null;
 
 type Zoom = { from: number; to: number; follow: boolean } | null;
+type RangePick = { a: number; b: number };
+
+const zoomByChart = new Map<string, Zoom>();
+const pickByChart = new Map<string, RangePick | null>();
+
+function chartKeyOf(tape: Tape) {
+  const id = tape.subject === "stock" && tape.symbol ? `stock:${tape.symbol}` : `index:${tape.market}`;
+  return `${id}:${tape.tradeDate}`;
+}
 
 function spanOf(from: number, to: number) {
   return Math.max(1, to - from + 1);
@@ -207,7 +216,7 @@ function VolumeChart({
   hover,
   onHover,
   onBrush,
-  onZoom,
+  onPick,
   onReset,
 }: {
   tape: Tape;
@@ -222,7 +231,7 @@ function VolumeChart({
   hover: Hover;
   onHover: (h: Hover) => void;
   onBrush: (b: { a: number; b: number } | null) => void;
-  onZoom: (from: number, to: number, follow: boolean) => void;
+  onPick: (b: { a: number; b: number }) => void;
   onReset: () => void;
 }) {
   const height = 236;
@@ -241,12 +250,12 @@ function VolumeChart({
   const sMax = niceMax(Math.max(...speeds.map((s) => Math.abs(s)), 0.8) * 1.15);
   const drag = useRef<{ start: number; moved: boolean } | null>(null);
 
-  function readIndex(e: PointerEvent<SVGSVGElement>) {
+  function readIndex(e: PointerEvent<SVGSVGElement>, clamp = false) {
     const rect = e.currentTarget.getBoundingClientRect();
     const scale = width / rect.width;
     const x = (e.clientX - rect.left) * scale;
     return {
-      i: indexAt(x, width, from, to, padR, until),
+      i: indexAt(x, width, from, to, padR, until, clamp),
       x,
       clientX: e.clientX,
       clientY: e.clientY,
@@ -286,7 +295,7 @@ function VolumeChart({
         e.currentTarget.setPointerCapture(e.pointerId);
       }}
       onPointerMove={(e) => {
-        const p = readIndex(e);
+        const p = readIndex(e, Boolean(drag.current));
         if (p.i == null) {
           if (!drag.current) onHover(null);
           return;
@@ -304,15 +313,16 @@ function VolumeChart({
         if (drag.current.moved) onBrush({ a: drag.current.start, b: p.i });
       }}
       onPointerUp={(e) => {
-        const p = readIndex(e);
+        const p = readIndex(e, true);
         const start = drag.current;
         drag.current = null;
         onBrush(null);
-        if (!start || p.i == null || !start.moved) return;
-        const a = Math.min(start.start, p.i);
-        const b = Math.max(start.start, p.i);
-        if (b - a < 3) return;
-        onZoom(a, b, b >= until);
+        if (!start?.moved || p.i == null) return;
+        onPick({ a: start.start, b: p.i });
+      }}
+      onPointerCancel={() => {
+        drag.current = null;
+        onBrush(null);
       }}
       onDoubleClick={() => onReset()}
     >
@@ -1010,30 +1020,101 @@ function ChartCaption({ children, right }: { children: ReactNode; right?: ReactN
   );
 }
 
+function RangeCard({
+  tape,
+  range,
+  until,
+  onZoom,
+  onClear,
+}: {
+  tape: Tape;
+  range: RangePick;
+  until: number;
+  onZoom: () => void;
+  onClear: () => void;
+}) {
+  const lo = Math.max(0, Math.min(range.a, range.b));
+  const hi = Math.min(tape.minutes.length - 1, Math.max(range.a, range.b));
+  const slice = tape.minutes.slice(lo, hi + 1);
+  const amount = slice.reduce((sum, minute) => sum + minute.amountDelta, 0);
+  const yest = slice.reduce((sum, minute) => sum + minute.yestAmountDelta, 0);
+  const gap = (tape.minutes[hi]?.gapCum ?? 0) - (lo > 0 ? tape.minutes[lo - 1].gapCum : 0);
+  const open = slice.find((minute) => minute.white > 0)?.white ?? 0;
+  const close = [...slice].reverse().find((minute) => minute.white > 0)?.white ?? 0;
+  const pct = open > 0 ? ((close - open) / open) * 100 : 0;
+  const live = hi >= until;
+  const vs = yest > 0 ? ((amount - yest) / yest) * 100 : null;
+  return (
+    <div className="mt-2 flex flex-wrap items-center justify-between gap-3 rounded-md bg-paper/80 px-3 py-2 text-xs">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+        <span className="font-mono text-ink">
+          {tape.minutes[lo]?.label}–{tape.minutes[hi]?.label}
+          {live ? " · 含最新" : ""}
+        </span>
+        <span>
+          成交 <b className="font-mono">{formatYi(amount, 1)}</b>
+        </span>
+        <span className={amount >= yest ? "text-up" : "text-down"}>
+          较昨日 {vs == null ? "—" : `${vs >= 0 ? "+" : ""}${vs.toFixed(1)}%`}
+        </span>
+        <span className={gap >= 0 ? "text-up" : "text-down"}>缺口 {formatYi(gap, 1)}</span>
+        <span className={pct >= 0 ? "text-up" : "text-down"}>
+          价格 {pct >= 0 ? "+" : ""}
+          {pct.toFixed(2)}%
+        </span>
+      </div>
+      <span className="flex items-center gap-2">
+        <button type="button" className="rounded-sm bg-ink px-2 py-1 text-2xs text-paper" onClick={onZoom}>
+          {live ? "放大并跟随" : "放大"}
+        </button>
+        <button type="button" className="text-2xs text-muted hover:text-ink" onClick={onClear}>
+          取消
+        </button>
+      </span>
+    </div>
+  );
+}
+
 export function TapeCharts({ tape }: { tape: Tape }) {
   const { setNode, w } = useWidth(720);
   const until = useMemo(() => lastTradedIndex(tape.minutes), [tape.minutes]);
+  const chartKey = chartKeyOf(tape);
   const [hover, setHover] = useState<Hover>(null);
-  const [zoom, setZoom] = useState<Zoom>(null);
-  const [brush, setBrush] = useState<{ a: number; b: number } | null>(null);
+  const [zoom, setZoom] = useState<Zoom>(() => zoomByChart.get(chartKey) ?? null);
+  const [brush, setBrush] = useState<RangePick | null>(null);
+  const [pick, setPick] = useState<RangePick | null>(() => pickByChart.get(chartKey) ?? null);
   const [showSpeed, setShowSpeed] = useState(true);
   const [showMarks, setShowMarks] = useState(true);
 
   useEffect(() => {
-    setZoom(null);
+    setZoom(zoomByChart.get(chartKey) ?? null);
+    setPick(pickByChart.get(chartKey) ?? null);
     setBrush(null);
-  }, [tape.market, tape.tradeDate]);
+  }, [chartKey]);
 
   const from = zoom ? Math.max(0, Math.min(zoom.from, until)) : 0;
   const to = zoom ? (zoom.follow ? until : Math.min(zoom.to, until)) : until;
   const padR = showSpeed ? 54 : PAD.r;
   const zoomed = zoom !== null;
+  const shown = brush ?? pick;
+
+  function rememberZoom(next: Zoom) {
+    zoomByChart.set(chartKey, next);
+    setZoom(next);
+  }
+
+  function rememberPick(next: RangePick | null) {
+    pickByChart.set(chartKey, next);
+    setPick(next);
+  }
 
   function applyZoom(a: number, b: number, follow: boolean) {
     const lo = Math.max(0, Math.min(a, b));
     const hi = Math.min(until, Math.max(a, b));
     if (hi < lo) return;
-    setZoom({ from: lo, to: hi, follow: follow || hi >= until });
+    rememberZoom({ from: lo, to: hi, follow: follow || hi >= until });
+    rememberPick(null);
+    setBrush(null);
   }
 
   return (
@@ -1060,11 +1141,11 @@ export function TapeCharts({ tape }: { tape: Tape }) {
               叠加速度线
             </label>
             {zoomed ? (
-              <button type="button" className="text-2xs text-ink underline-offset-2 hover:underline" onClick={() => setZoom(null)}>
+              <button type="button" className="text-2xs text-ink underline-offset-2 hover:underline" onClick={() => rememberZoom(null)}>
                 还原全天{zoom?.follow ? " · 跟随最新" : ""}
               </button>
             ) : (
-              <span className="text-2xs text-muted">拖选放大，或点区间</span>
+              <span className="text-2xs text-muted">拖选后查看区间，再点放大</span>
             )}
           </span>
         }
@@ -1082,15 +1163,31 @@ export function TapeCharts({ tape }: { tape: Tape }) {
         padR={padR}
         showSpeed={showSpeed}
         showMarks={showMarks}
-        brush={brush}
+        brush={shown}
         hover={hover}
         onHover={setHover}
         onBrush={setBrush}
-        onZoom={applyZoom}
-        onReset={() => setZoom(null)}
+        onPick={rememberPick}
+        onReset={() => rememberZoom(null)}
       />
+      {shown ? (
+        <RangeCard
+          tape={tape}
+          range={shown}
+          until={until}
+          onZoom={() => {
+            const lo = Math.min(shown.a, shown.b);
+            const hi = Math.max(shown.a, shown.b);
+            applyZoom(lo, hi, hi >= until);
+          }}
+          onClear={() => {
+            rememberPick(null);
+            setBrush(null);
+          }}
+        />
+      ) : null}
       <GapMarkTooltip tape={tape} hover={hover} />
-      <ChartCaption>区间累计变化（点选一段放大；选中延伸到最新的区间时，新数据会继续画进来）</ChartCaption>
+      <ChartCaption>区间累计变化（点一段可查看；放大后若选区含最新一根，新数据会继续画进来）</ChartCaption>
       <div className="relative">
         <IntervalTrack
           tape={tape}
@@ -1101,7 +1198,7 @@ export function TapeCharts({ tape }: { tape: Tape }) {
           padR={padR}
           hover={hover}
           onHover={setHover}
-          onPick={(it) => applyZoom(it.startIdx, Math.max(it.endIdx, it.startIdx), it.endIdx >= until - 1)}
+          onPick={(it) => rememberPick({ a: it.startIdx, b: Math.max(it.endIdx, it.startIdx) })}
         />
         <IntervalTooltip tape={tape} hover={hover} />
       </div>
