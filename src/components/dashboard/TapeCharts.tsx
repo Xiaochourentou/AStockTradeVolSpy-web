@@ -52,6 +52,26 @@ function indexAt(
   return Math.max(from, Math.min(until, to, i));
 }
 
+function dayGapExtent(minutes: MinuteBar[], until: number) {
+  let lo = 0;
+  let hi = 0;
+  const end = Math.max(0, Math.min(until, minutes.length - 1));
+  for (let i = 0; i <= end; i++) {
+    const value = yi(minutes[i]?.gapCum ?? 0);
+    if (value < lo) lo = value;
+    if (value > hi) hi = value;
+  }
+  const span = Math.max(hi - lo, 0.4);
+  const pad = span * 0.08;
+  return { min: lo - (lo < 0 ? pad : 0), max: hi + (hi > 0 ? pad : 0) };
+}
+
+function tickLabel(value: number) {
+  if (Math.abs(value) < 0.05) return "0";
+  const digits = Math.abs(value) >= 100 ? 0 : Math.abs(value) >= 10 ? 1 : 2;
+  return `${value > 0 ? "+" : ""}${value.toFixed(digits)}亿`;
+}
+
 function speedYi(minutes: MinuteBar[], i: number, win = 5) {
   const a = Math.max(0, i - win);
   const dt = Math.max(1, i - a);
@@ -206,6 +226,7 @@ function Cursor({ x, y1, y2 }: { x: number; y1: number; y2: number }) {
 function VolumeChart({
   tape,
   width,
+  height = 236,
   until,
   from,
   to,
@@ -221,6 +242,7 @@ function VolumeChart({
 }: {
   tape: Tape;
   width: number;
+  height?: number;
   until: number;
   from: number;
   to: number;
@@ -234,21 +256,28 @@ function VolumeChart({
   onPick: (b: { a: number; b: number }) => void;
   onReset: () => void;
 }) {
-  const height = 236;
   const minutes = tape.minutes;
   const view = minutes.slice(from, to + 1);
-  const extreme = Math.max(...view.map((m) => Math.abs(yi(m.gapCum))), 40);
-  const max = niceMax(extreme * 1.08);
+  const extent = dayGapExtent(minutes, until);
+  const yMin = extent.min;
+  const yMax = Math.max(extent.max, yMin + 0.4);
   const bw = Math.min(18, barWidth(width, PAD.l, padR, spanOf(from, to)));
   const innerTop = 10;
   const innerBot = height - PAD.b;
-  const zeroY = yMap(0, -max, max, innerTop, innerBot);
-  const ticks = [-max, -max / 2, 0, max / 2, max];
+  const zeroY = yMap(0, yMin, yMax, innerTop, innerBot);
+  const ticks = niceTicks(yMin, yMax, 5).filter(
+    (tick, index, all) => all.indexOf(tick) === index && tick >= yMin - 1e-6 && tick <= yMax + 1e-6,
+  );
   const marks = (tape.gapMarks ?? []).filter((mk) => mk.idx >= from && mk.idx <= to);
   const activeMark = hover ? nearestMark(marks, hover.i) : null;
   const speeds = view.map((_, k) => speedYi(minutes, from + k));
   const sMax = niceMax(Math.max(...speeds.map((s) => Math.abs(s)), 0.8) * 1.15);
   const drag = useRef<{ start: number; moved: boolean } | null>(null);
+
+  function ySpeed(speed: number) {
+    if (speed >= 0) return yMap(speed, 0, sMax, innerTop, Math.max(innerTop, zeroY));
+    return yMap(speed, -sMax, 0, Math.min(innerBot, zeroY), innerBot);
+  }
 
   function readIndex(e: PointerEvent<SVGSVGElement>, clamp = false) {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -266,7 +295,7 @@ function VolumeChart({
   const speedPath = speeds
     .map((s, k) => {
       const x = xWin(from + k, width, from, to, padR);
-      const y = yMap(s, -sMax, sMax, innerTop, innerBot);
+      const y = ySpeed(s);
       return `${k === 0 ? "M" : "L"}${x.toFixed(2)} ${y.toFixed(2)}`;
     })
     .join(" ");
@@ -327,7 +356,7 @@ function VolumeChart({
       onDoubleClick={() => onReset()}
     >
       {ticks.map((t) => {
-        const y = yMap(t, -max, max, innerTop, innerBot);
+        const y = yMap(t, yMin, yMax, innerTop, innerBot);
         return (
           <g key={t}>
             <line x1={PAD.l} x2={width - padR} y1={y} y2={y} stroke="var(--color-line)" strokeWidth={1} />
@@ -339,14 +368,14 @@ function VolumeChart({
               fontSize={10}
               fontFamily="var(--font-mono)"
             >
-              {t > 0 ? `+${t.toFixed(0)}亿` : t === 0 ? "0" : `${t.toFixed(0)}亿`}
+              {tickLabel(t)}
             </text>
           </g>
         );
       })}
       {showSpeed
         ? [-sMax, 0, sMax].map((t) => {
-            const y = yMap(t, -sMax, sMax, innerTop, innerBot);
+            const y = t === 0 ? zeroY : ySpeed(t);
             return (
               <text
                 key={`s-${t}`}
@@ -377,7 +406,7 @@ function VolumeChart({
       {view.map((m, k) => {
         const i = from + k;
         const x = xWin(i, width, from, to, padR);
-        const y = yMap(yi(m.gapCum), -max, max, innerTop, innerBot);
+        const y = yMap(yi(m.gapCum), yMin, yMax, innerTop, innerBot);
         const top = Math.min(y, zeroY);
         const h = Math.max(1.2, Math.abs(y - zeroY));
         const fill = yi(m.gapCum) >= 0 ? "var(--color-up)" : "var(--color-down)";
@@ -389,7 +418,7 @@ function VolumeChart({
       ) : null}
       {marks.map((mk) => {
         const x = xWin(mk.idx, width, from, to, padR);
-        const y = yMap(mk.gapYi, -max, max, innerTop, innerBot);
+        const y = yMap(mk.gapYi, yMin, yMax, innerTop, innerBot);
         const active = activeMark === mk;
         const major = mk.kind === "major";
         const stroke = mk.to === "down" || mk.kind === "trough" ? "var(--color-down)" : "var(--color-up)";
@@ -415,7 +444,7 @@ function VolumeChart({
           </g>
         );
       })}
-      {placeMarkLabels(marks, width, max, innerTop, innerBot, from, to, padR).map((lab) => (
+      {placeMarkLabels(marks, width, yMin, yMax, innerTop, innerBot, from, to, padR).map((lab) => (
         <PeakTag
           key={`lab-${lab.mk.kind}-${lab.mk.idx}`}
           x={lab.x}
@@ -474,7 +503,8 @@ function markAt(marks: GapMark[], i: number): GapMark | null {
 function placeMarkLabels(
   marks: GapMark[],
   width: number,
-  max: number,
+  yMin: number,
+  yMax: number,
   innerTop: number,
   innerBot: number,
   from: number,
@@ -489,7 +519,7 @@ function placeMarkLabels(
   function push(mk: GapMark, force: boolean) {
     const x = xWin(mk.idx, width, from, to, padR);
     if (!force && placed.some((p) => Math.abs(p.x - x) < 86)) return;
-    const y = yMap(mk.gapYi, -max, max, innerTop, innerBot);
+    const y = yMap(mk.gapYi, yMin, yMax, innerTop, innerBot);
     const text =
       mk.kind === "major"
         ? `${mk.time} ${mk.to === "up" ? "缩量转放量" : "放量转缩量"} ${formatYi(mk.turnYi, 0)}`
@@ -1052,12 +1082,12 @@ function RangeCard({
           {live ? " · 含最新" : ""}
         </span>
         <span>
-          成交 <b className="font-mono">{formatYi(amount, 1)}</b>
+          成交 <b className="font-mono">{formatYi(yi(amount), 1)}</b>
         </span>
         <span className={amount >= yest ? "text-up" : "text-down"}>
           较昨日 {vs == null ? "—" : `${vs >= 0 ? "+" : ""}${vs.toFixed(1)}%`}
         </span>
-        <span className={gap >= 0 ? "text-up" : "text-down"}>缺口 {formatYi(gap, 1)}</span>
+        <span className={gap >= 0 ? "text-up" : "text-down"}>区间缺口 {formatYi(yi(gap), 1)}</span>
         <span className={pct >= 0 ? "text-up" : "text-down"}>
           价格 {pct >= 0 ? "+" : ""}
           {pct.toFixed(2)}%
@@ -1085,6 +1115,23 @@ export function TapeCharts({ tape }: { tape: Tape }) {
   const [pick, setPick] = useState<RangePick | null>(() => pickByChart.get(chartKey) ?? null);
   const [showSpeed, setShowSpeed] = useState(true);
   const [showMarks, setShowMarks] = useState(true);
+  const [expanded, setExpanded] = useState(false);
+  const [frameH, setFrameH] = useState(720);
+
+  useEffect(() => {
+    if (!expanded) return;
+    const fit = () => setFrameH(window.innerHeight);
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setExpanded(false);
+    };
+    fit();
+    window.addEventListener("resize", fit);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("resize", fit);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [expanded]);
 
   useEffect(() => {
     setZoom(zoomByChart.get(chartKey) ?? null);
@@ -1118,7 +1165,7 @@ export function TapeCharts({ tape }: { tape: Tape }) {
   }
 
   return (
-    <div ref={setNode} className="relative">
+    <div ref={setNode} className={expanded ? "fixed inset-0 z-50 overflow-auto bg-paper px-4 py-3" : "relative"}>
       <ChartCaption
         right={
           <span className="flex flex-wrap items-center gap-3">
@@ -1147,6 +1194,9 @@ export function TapeCharts({ tape }: { tape: Tape }) {
             ) : (
               <span className="text-2xs text-muted">拖选后查看区间，再点放大</span>
             )}
+            <button type="button" className="text-2xs text-ink underline-offset-2 hover:underline" onClick={() => setExpanded((on) => !on)}>
+              {expanded ? "退出全屏" : "全屏"}
+            </button>
           </span>
         }
       >
@@ -1157,6 +1207,7 @@ export function TapeCharts({ tape }: { tape: Tape }) {
       <VolumeChart
         tape={tape}
         width={w}
+        height={expanded ? Math.max(420, frameH - 148) : 236}
         until={until}
         from={from}
         to={to}
@@ -1187,6 +1238,8 @@ export function TapeCharts({ tape }: { tape: Tape }) {
         />
       ) : null}
       <GapMarkTooltip tape={tape} hover={hover} />
+      {expanded ? null : (
+        <>
       <ChartCaption>区间累计变化（点一段可查看；放大后若选区含最新一根，新数据会继续画进来）</ChartCaption>
       <div className="relative">
         <IntervalTrack
@@ -1224,6 +1277,8 @@ export function TapeCharts({ tape }: { tape: Tape }) {
         hover={hover}
         onHover={setHover}
       />
+        </>
+      )}
       <Tooltip tape={tape} hover={hover} until={until} />
     </div>
   );
