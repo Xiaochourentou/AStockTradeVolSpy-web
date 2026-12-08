@@ -750,12 +750,14 @@ function tradedCount(session: RawSession): number {
   return session.minutes.filter((minute) => minute.amountDelta > 0 || minute.volumeDelta > 0).length;
 }
 
-export async function fetchStockTape(symbol: string, name = "", fresh = false, fuyaoKey = ""): Promise<Tape> {
+export async function fetchStockTape(symbol: string, name = "", fresh = false, fuyaoKey = "", ymd = ""): Promise<Tape> {
   const sym = symbol.toLowerCase();
+  const stamp = shanghaiStamp();
+  const want = /^\d{8}$/.test(ymd) && ymd !== stamp.ymd ? ymd : "";
+  if (want) return fetchStockReplay(sym, name, want, fresh, fuyaoKey);
   const cached = cache.get(`stock:${sym}`);
   if (!fresh && cached && Date.now() - cached.at < CACHE_MS) return cached.tape;
 
-  const stamp = shanghaiStamp();
   const { status } = sessionStatus();
   const [quotes, minutePayload, mk] = await Promise.all([
     fetchQuoteMap([sym]),
@@ -829,5 +831,66 @@ export async function fetchStockTape(symbol: string, name = "", fresh = false, f
     breadth: null,
   });
   cache.set(`stock:${sym}`, { at: Date.now(), tape });
+  return tape;
+}
+
+async function fetchStockReplay(symbol: string, name: string, ymd: string, fresh: boolean, fuyaoKey: string): Promise<Tape> {
+  const cacheKey = `stock:${symbol}:${ymd}`;
+  if (!fresh) {
+    const hit = cache.get(cacheKey);
+    if (hit && Date.now() - hit.at < REPLAY_CACHE_MS) return hit.tape;
+  }
+  const bars = await fetchSinaBars(symbol).catch(() => [] as SinaBar[]);
+  const today = bars.some((bar) => bar.ymd === ymd) ? sessionOf(bars, ymd) : null;
+  if (!today?.minutes.length) throw new Error("这一天没有该股的分钟行情，只能回看最近约 5 个交易日");
+  const days = [...new Set(bars.map((bar) => bar.ymd))].sort();
+  const prev = [...days].reverse().find((day) => day < ymd) ?? "";
+  const yest = prev && bars.some((bar) => bar.ymd === prev) ? sessionOf(bars, prev) : null;
+  const key = resolveFuyaoKey(fuyaoKey);
+  const official = prev ? await stockDayTurnover(key, symbol, prev).catch(() => 0) : 0;
+  const todayOfficial = await stockDayTurnover(key, symbol, ymd).catch(() => 0);
+  const todayAligned = alignAmount(today, todayOfficial || undefined);
+  const yestAligned = yest ? alignAmount(yest, official || undefined) : emptySession(prev, today.prevClose);
+  const last = todayAligned.minutes[todayAligned.minutes.length - 1];
+  const price = last?.price || 0;
+  const prevClose = todayAligned.prevClose || price;
+  const amount = todayAligned.minutes.reduce((sum, minute) => sum + minute.amountDelta, 0);
+  const snap = snapFromQuote(
+    symbol.slice(2),
+    name || symbol,
+    price,
+    prevClose,
+    todayAligned.minutes[0]?.price || price,
+    price,
+    price,
+    amount / 1e8,
+    0,
+  );
+  const blank = snapFromQuote("", "", 0, 0, 0, 0, 0, 0, 0);
+  const tape = assembleTape({
+    asOf: `${formatReplayStamp(ymd)} ${hhmmToLabel(last?.hhmm ?? "1500")}:00`,
+    asOfLabel: hhmmToLabel(last?.hhmm ?? "1500"),
+    tradeDate: ymd,
+    prevTradeDate: prev,
+    marketStatus: "closed",
+    source: yestAligned.minutes.length > 30 ? "live" : "partial",
+    replay: true,
+    market: "overview",
+    subject: "stock",
+    symbol,
+    profile: "stock",
+    marketLabel: name || symbol,
+    boardTitle: `${name || symbol} 量能`,
+    amountLabel: "成交额",
+    indexLabel: name || symbol,
+    caption: `${name || symbol}较昨日累计成交额缺口`,
+    yestComplete: yestAligned.minutes.length > 30,
+    yestSource: "sina",
+    yellowNote: "橙：黄线 = 分时均价（回看）",
+    indices: { sh: snap, sz: blank, cyb: blank, kcb: blank, bse: blank, zz1000: blank },
+    minutes: buildMinutes({ white: todayAligned, yellow: indexVwap(todayAligned), todayLegs: [todayAligned], yestLegs: [yestAligned] }),
+    breadth: null,
+  });
+  cache.set(cacheKey, { at: Date.now(), tape });
   return tape;
 }

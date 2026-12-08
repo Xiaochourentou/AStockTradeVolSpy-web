@@ -48,10 +48,11 @@ export const getStockTape = createServerFn({ method: "GET" })
       name: z.string().max(32).optional(),
       fresh: z.boolean().optional(),
       fuyaoKey: z.string().max(200).optional(),
+      date: z.string().regex(/^\d{8}$/).optional(),
     }),
   )
   .handler(async ({ data }) => {
-    return fetchStockTape(data.symbol, data.name ?? "", data.fresh === true, serverFuyaoKey(data.fuyaoKey));
+    return fetchStockTape(data.symbol, data.name ?? "", data.fresh === true, serverFuyaoKey(data.fuyaoKey), data.date ?? "");
   });
 
 export const testFuyaoKey = createServerFn({ method: "GET" })

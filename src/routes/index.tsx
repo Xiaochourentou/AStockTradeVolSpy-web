@@ -209,7 +209,7 @@ function Home() {
       {tape ? (
         <>
           <SnapshotStrip tape={tape} onSelect={changeScope} />
-          <WatchList />
+          <WatchList viewDate={viewDate} />
           <TapeBoard tape={tape} />
           <div className="grid gap-4 lg:grid-cols-2">
             <EventLog tape={tape} />
