@@ -23,7 +23,7 @@ const TapeQuery = z
     scope: z.enum(MARKET_SCOPES).optional(),
     date: z.string().regex(/^\d{8}$/).optional(),
     fresh: z.boolean().optional(),
-    fuyaoKey: z.string().max(200).optional(),
+    fuyaoKey: z.string().max(4000).optional(),
   })
   .optional();
 
@@ -47,7 +47,7 @@ export const getStockTape = createServerFn({ method: "GET" })
       symbol: z.string().regex(/^(sh|sz|bj)\d{6}$/),
       name: z.string().max(32).optional(),
       fresh: z.boolean().optional(),
-      fuyaoKey: z.string().max(200).optional(),
+      fuyaoKey: z.string().max(4000).optional(),
       date: z.string().regex(/^\d{8}$/).optional(),
     }),
   )
@@ -56,13 +56,13 @@ export const getStockTape = createServerFn({ method: "GET" })
   });
 
 export const testFuyaoKey = createServerFn({ method: "GET" })
-  .validator(z.object({ fuyaoKey: z.string().max(200) }))
+  .validator(z.object({ fuyaoKey: z.string().max(4000) }))
   .handler(async ({ data }) => {
     return probeFuyaoKey(data.fuyaoKey);
   });
 
 export const searchStocks = createServerFn({ method: "GET" })
-  .validator(z.object({ q: z.string().min(1).max(32), fuyaoKey: z.string().max(200).optional() }))
+  .validator(z.object({ q: z.string().min(1).max(32), fuyaoKey: z.string().max(4000).optional() }))
   .handler(async ({ data }) => {
     return searchTickers(data.q, serverFuyaoKey(data.fuyaoKey));
   });
@@ -71,7 +71,7 @@ export const getWatchBoard = createServerFn({ method: "GET" })
   .validator(
     z.object({
       symbols: z.array(z.string().regex(/^(sh|sz|bj)\d{6}$/)).max(12),
-      fuyaoKey: z.string().max(200).optional(),
+      fuyaoKey: z.string().max(4000).optional(),
     }),
   )
   .handler(async ({ data }) => {

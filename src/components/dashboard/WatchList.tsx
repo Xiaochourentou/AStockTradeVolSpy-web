@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { getStockTape, getWatchBoard, searchStocks, testFuyaoKey } from "@/lib/market/functions";
+import { splitFuyaoKeys } from "@/lib/market/fuyao";
 import type { Tape } from "@/lib/market/types";
 import { useSettings, type WatchItem } from "@/lib/store";
 import { Button } from "@/components/ui/button";
@@ -32,15 +33,28 @@ export function WatchList({ viewDate = null }: { viewDate?: string | null }) {
   const [searching, setSearching] = useState(false);
   const [rows, setRows] = useState<Row[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [keyDraft, setKeyDraft] = useState(fuyaoKey);
-  const [keyTest, setKeyTest] = useState<{ ok: boolean; message: string } | null>(null);
-  const [testingKey, setTestingKey] = useState(false);
+  const [keyDraft, setKeyDraft] = useState("");
+  const [keyTests, setKeyTests] = useState<Record<string, { ok: boolean; message: string } | "loading">>({});
   const [open, setOpen] = useState<string | null>(null);
   const [tapes, setTapes] = useState<Record<string, Tape>>({});
 
-  useEffect(() => {
-    setKeyDraft(fuyaoKey);
-  }, [fuyaoKey]);
+  const savedKeys = splitFuyaoKeys(fuyaoKey);
+
+  function saveKeys(next: string[]) {
+    setFuyaoKey(splitFuyaoKeys(next.join("\n")).join("\n"));
+  }
+
+  function testKey(key: string) {
+    setKeyTests((prev) => ({ ...prev, [key]: "loading" }));
+    void testFuyaoKey({ data: { fuyaoKey: key } })
+      .then((result) => setKeyTests((prev) => ({ ...prev, [key]: result })))
+      .catch((err: unknown) =>
+        setKeyTests((prev) => ({
+          ...prev,
+          [key]: { ok: false, message: err instanceof Error ? err.message : "验证失败" },
+        })),
+      );
+  }
 
   useEffect(() => {
     const q = query.trim();
@@ -159,47 +173,61 @@ export function WatchList({ viewDate = null }: { viewDate?: string | null }) {
           <h3 className="text-sm font-semibold tracking-tight">个股监控</h3>
           <p className="text-2xs text-muted">点开个股查看和指数相同的分时、量能图。异动可按只股票推送。</p>
         </div>
-        <form
-          className="flex items-center gap-2"
-          onSubmit={(event) => {
-            event.preventDefault();
-            setFuyaoKey(keyDraft);
-          }}
-        >
-          <Input
-            value={keyDraft}
-            onChange={(event) => setKeyDraft(event.target.value)}
-            placeholder="同花顺 API Key，可随时修改"
-            className="h-8 w-56 font-mono text-xs"
-            type="password"
-            autoComplete="off"
-          />
-          <Button type="submit" size="sm" variant="outline">
-            保存 Key
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            disabled={testingKey}
-            onClick={() => {
-              setTestingKey(true);
-              setKeyTest(null);
-              void testFuyaoKey({ data: { fuyaoKey: keyDraft } })
-                .then((result) => {
-                  setKeyTest(result);
-                  if (result.ok) setFuyaoKey(keyDraft);
-                })
-                .catch((err: unknown) => {
-                  setKeyTest({ ok: false, message: err instanceof Error ? err.message : "验证失败" });
-                })
-                .finally(() => setTestingKey(false));
+        <div className="flex min-w-72 flex-col items-stretch gap-2">
+          <form
+            className="flex items-center gap-2"
+            onSubmit={(event) => {
+              event.preventDefault();
+              const adding = splitFuyaoKeys(keyDraft);
+              if (!adding.length) return;
+              saveKeys([...savedKeys, ...adding]);
+              setKeyDraft("");
             }}
           >
-            {testingKey ? "测试中…" : "测试 Key"}
-          </Button>
-          {keyTest ? <span className={keyTest.ok ? "text-xs text-up" : "text-xs text-down"}>{keyTest.message}</span> : null}
-        </form>
+            <Input
+              value={keyDraft}
+              onChange={(event) => setKeyDraft(event.target.value)}
+              placeholder="添加同花顺 Key，多个可用逗号或换行"
+              className="h-8 w-64 font-mono text-xs"
+              type="password"
+              autoComplete="off"
+            />
+            <Button type="submit" size="sm" variant="outline">
+              添加
+            </Button>
+          </form>
+          {savedKeys.length ? (
+            <ul className="flex flex-col gap-1">
+              {savedKeys.map((key, index) => {
+                const status = keyTests[key];
+                const masked = key.length <= 10 ? "••••••••" : `${key.slice(0, 6)}…${key.slice(-4)}`;
+                return (
+                  <li key={key} className="flex flex-wrap items-center gap-2 text-xs">
+                    <span className="font-mono text-ink-soft">
+                      {index + 1}. {masked}
+                    </span>
+                    <button type="button" className="text-ink underline-offset-2 hover:underline" disabled={status === "loading"} onClick={() => testKey(key)}>
+                      {status === "loading" ? "测试中…" : "测试"}
+                    </button>
+                    <button
+                      type="button"
+                      className="text-muted hover:text-ink"
+                      onClick={() => saveKeys(savedKeys.filter((item) => item !== key))}
+                    >
+                      移除
+                    </button>
+                    {status && status !== "loading" ? (
+                      <span className={status.ok ? "text-up" : "text-down"}>{status.message}</span>
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <p className="text-2xs text-muted">未填写 Key 时仍可看行情，成交额对齐会少一块。</p>
+          )}
+          {savedKeys.length > 1 ? <p className="text-2xs text-muted">请求会轮流使用这些 Key。某个 Key 被限流时，会暂时跳过它。</p> : null}
+        </div>
       </div>
       <div className="relative mt-3 max-w-md">
         <Input

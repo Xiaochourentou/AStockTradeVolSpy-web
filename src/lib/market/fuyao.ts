@@ -2,9 +2,33 @@ const BASE = "https://fuyao.aicubes.cn";
 
 export type TickerHit = { thscode: string; ticker: string; name: string; exchange: string };
 
+let keyCursor = 0;
+const keyCoolUntil = new Map<string, number>();
+
+export function splitFuyaoKeys(raw?: string): string[] {
+  const seen = new Set<string>();
+  const keys: string[] = [];
+  for (const part of `${raw ?? ""}`.split(/[\s,，;；]+/)) {
+    const key = part.trim();
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    keys.push(key);
+  }
+  return keys.slice(0, 20);
+}
+
+function takeFuyaoKey(keys: string[]): string {
+  const now = Date.now();
+  for (let n = 0; n < keys.length; n++) {
+    const key = keys[keyCursor++ % keys.length];
+    if ((keyCoolUntil.get(key) ?? 0) <= now) return key;
+  }
+  return keys[keyCursor++ % keys.length];
+}
+
 export function resolveFuyaoKey(explicit?: string): string {
   const fromEnv = typeof process !== "undefined" ? (process.env.FUYAO_API_KEY ?? "") : "";
-  return (explicit || fromEnv).trim();
+  return splitFuyaoKeys(`${explicit ?? ""}\n${fromEnv}`).join("\n");
 }
 
 export function symbolToThscode(symbol: string): string | null {
@@ -35,19 +59,43 @@ function dayStartMs(ymd: string): number {
   return Date.parse(`${ymd.slice(0, 4)}-${ymd.slice(4, 6)}-${ymd.slice(6, 8)}T00:00:00+08:00`);
 }
 
-async function fuyaoGet<T>(path: string, key: string): Promise<T> {
+async function fuyaoOnce<T>(path: string, key: string): Promise<T> {
   const res = await fetch(`${BASE}${path}`, {
     headers: { "X-api-key": key, Accept: "application/json" },
   });
+  if (res.status === 401 || res.status === 403 || res.status === 429) {
+    throw new Error(`同花顺 HTTP ${res.status}`);
+  }
   if (!res.ok) throw new Error(`同花顺 HTTP ${res.status}`);
   const body = (await res.json()) as { code?: number; message?: string; data?: T };
   if (body.code !== 0) throw new Error(body.message || `同花顺错误 ${body.code}`);
   return body.data as T;
 }
 
+async function fuyaoGet<T>(path: string, rawKey: string): Promise<T> {
+  const keys = splitFuyaoKeys(rawKey);
+  if (!keys.length) throw new Error("未填写同花顺 Key");
+  let last = "同花顺请求失败";
+  const tried = new Set<string>();
+  for (let n = 0; n < keys.length && tried.size < keys.length; n++) {
+    const key = takeFuyaoKey(keys);
+    if (tried.has(key)) continue;
+    tried.add(key);
+    try {
+      return await fuyaoOnce<T>(path, key);
+    } catch (err) {
+      last = err instanceof Error ? err.message : last;
+      if (/HTTP 429|HTTP 403/.test(last)) keyCoolUntil.set(key, Date.now() + 60_000);
+      else if (/HTTP 401/.test(last)) keyCoolUntil.set(key, Date.now() + 10 * 60_000);
+      else break;
+    }
+  }
+  throw new Error(last);
+}
+
 export async function searchTickers(query: string, key: string): Promise<TickerHit[]> {
   const q = query.trim();
-  if (!q || !key) return [];
+  if (!q || !splitFuyaoKeys(key).length) return [];
   const data = await fuyaoGet<{ item?: TickerHit[] }>(
     `/api/meta/tickers/search?q=${encodeURIComponent(q)}&asset_type=a-share&limit=8`,
     key,
@@ -63,7 +111,7 @@ export async function indexDayTurnover(
   ymd: string,
 ): Promise<Map<string, number>> {
   const out = new Map<string, number>();
-  if (!key || !ymd) return out;
+  if (!splitFuyaoKeys(key).length || !ymd) return out;
   const codes = symbols.map(symbolToThscode).filter((code): code is string => Boolean(code));
   if (!codes.length) return out;
   const start = dayStartMs(ymd);
@@ -101,7 +149,7 @@ export async function indexDayTurnover(
 
 export async function stockDayTurnover(key: string, symbol: string, ymd: string): Promise<number> {
   const code = symbolToThscode(symbol);
-  if (!key || !code || !ymd) return 0;
+  if (!splitFuyaoKeys(key).length || !code || !ymd) return 0;
   const start = dayStartMs(ymd);
   const data = await fuyaoGet<{ item?: DailyItem[] }>(
     `/api/a-share/prices/historical?thscode=${code}&interval=1d&adjust=none&start=${start}&end=${start + 36 * 60 * 60 * 1000}`,
