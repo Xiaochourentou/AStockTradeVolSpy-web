@@ -66,6 +66,17 @@ function dayGapExtent(minutes: MinuteBar[], until: number) {
   return { min: lo - (lo < 0 ? pad : 0), max: hi + (hi > 0 ? pad : 0) };
 }
 
+function withSpeedRoom(min: number, max: number, speeds: number[]) {
+  let yMin = min;
+  let yMax = max;
+  const neg = speeds.some((speed) => speed < -0.05);
+  const pos = speeds.some((speed) => speed > 0.05);
+  const ratio = 0.18 / 0.82;
+  if (neg && -yMin < ratio * Math.max(yMax, 0.4)) yMin = -ratio * Math.max(yMax, 0.4);
+  if (pos && yMax < ratio * Math.max(-yMin, 0.4)) yMax = ratio * Math.max(-yMin, 0.4);
+  return { min: yMin, max: Math.max(yMax, yMin + 0.4) };
+}
+
 function tickLabel(value: number) {
   if (Math.abs(value) < 0.05) return "0";
   const digits = Math.abs(value) >= 100 ? 0 : Math.abs(value) >= 10 ? 1 : 2;
@@ -258,9 +269,12 @@ function VolumeChart({
 }) {
   const minutes = tape.minutes;
   const view = minutes.slice(from, to + 1);
-  const extent = dayGapExtent(minutes, until);
+  const speeds = view.map((_, k) => speedYi(minutes, from + k));
+  const gap = dayGapExtent(minutes, until);
+  const daySpeeds = Array.from({ length: Math.max(0, Math.min(until, minutes.length - 1)) + 1 }, (_, i) => speedYi(minutes, i));
+  const extent = withSpeedRoom(gap.min, gap.max, daySpeeds);
   const yMin = extent.min;
-  const yMax = Math.max(extent.max, yMin + 0.4);
+  const yMax = extent.max;
   const bw = Math.min(18, barWidth(width, PAD.l, padR, spanOf(from, to)));
   const innerTop = 10;
   const innerBot = height - PAD.b;
@@ -270,7 +284,6 @@ function VolumeChart({
   );
   const marks = (tape.gapMarks ?? []).filter((mk) => mk.idx >= from && mk.idx <= to);
   const activeMark = hover ? nearestMark(marks, hover.i) : null;
-  const speeds = view.map((_, k) => speedYi(minutes, from + k));
   const sMax = niceMax(Math.max(...speeds.map((s) => Math.abs(s)), 0.8) * 1.15);
   const drag = useRef<{ start: number; moved: boolean } | null>(null);
 
