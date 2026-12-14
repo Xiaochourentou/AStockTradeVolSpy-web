@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { z } from "zod";
 import { searchTickers, probeFuyaoKey } from "./fuyao";
 import { fetchReplayTape, fetchStockTape, fetchTape, fetchWatchBoard, listReplayDates } from "./tencent.server";
+import { loadBoard } from "./board";
 import { MARKET_SCOPES } from "./scopes";
 
 function serverFuyaoKey(explicit?: string): string {
@@ -39,6 +40,10 @@ export const getMarketTape = createServerFn({ method: "GET" })
 
 export const getReplayDates = createServerFn({ method: "GET" }).handler(async () => {
   return listReplayDates();
+});
+
+export const getIndexBoard = createServerFn({ method: "GET" }).handler(async () => {
+  return loadBoard(false);
 });
 
 export const getStockTape = createServerFn({ method: "GET" })

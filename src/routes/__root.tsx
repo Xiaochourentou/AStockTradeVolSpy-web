@@ -1,6 +1,7 @@
 import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-router";
 import { AuthProvider } from "@/lib/auth/provider";
 import { PreviewHostBridge } from "@/components/preview-host-bridge";
+import { useBoardAlerts } from "@/components/dashboard/useBoardAlerts";
 import { Toaster } from "sonner";
 import appCss from "../styles.css?url";
 
@@ -38,6 +39,7 @@ export const Route = createRootRoute({
       </head>
       <body className="min-h-dvh bg-paper text-ink">
         <PreviewHostBridge />
+        <BoardAlertHost />
         <AuthProvider>
           <Outlet />
         </AuthProvider>
@@ -59,3 +61,8 @@ export const Route = createRootRoute({
     </html>
   ),
 });
+
+function BoardAlertHost() {
+  useBoardAlerts();
+  return null;
+}

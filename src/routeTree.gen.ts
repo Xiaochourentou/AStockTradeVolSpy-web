@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as BoardRouteImport } from './routes/board'
 import { Route as ApiTapeRouteImport } from './routes/api/tape'
 import { Route as ApiBindQrRouteImport } from './routes/api/bind/qr'
 import { Route as ApiBindWechatQrRouteImport } from './routes/api/bind/wechat-qr'
@@ -17,6 +18,11 @@ import { Route as ApiBindWechatQrRouteImport } from './routes/api/bind/wechat-qr
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const BoardRoute = BoardRouteImport.update({
+  id: '/board',
+  path: '/board',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiTapeRoute = ApiTapeRouteImport.update({
@@ -37,12 +43,14 @@ const ApiBindWechatQrRoute = ApiBindWechatQrRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/board': typeof BoardRoute
   '/api/tape': typeof ApiTapeRoute
   '/api/bind/qr': typeof ApiBindQrRoute
   '/api/bind/wechat-qr': typeof ApiBindWechatQrRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/board': typeof BoardRoute
   '/api/tape': typeof ApiTapeRoute
   '/api/bind/qr': typeof ApiBindQrRoute
   '/api/bind/wechat-qr': typeof ApiBindWechatQrRoute
@@ -50,20 +58,29 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/board': typeof BoardRoute
   '/api/tape': typeof ApiTapeRoute
   '/api/bind/qr': typeof ApiBindQrRoute
   '/api/bind/wechat-qr': typeof ApiBindWechatQrRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/api/tape' | '/api/bind/qr' | '/api/bind/wechat-qr'
+  fullPaths:
+    '/' | '/board' | '/api/tape' | '/api/bind/qr' | '/api/bind/wechat-qr'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/api/tape' | '/api/bind/qr' | '/api/bind/wechat-qr'
-  id: '__root__' | '/' | '/api/tape' | '/api/bind/qr' | '/api/bind/wechat-qr'
+  to: '/' | '/board' | '/api/tape' | '/api/bind/qr' | '/api/bind/wechat-qr'
+  id:
+    | '__root__'
+    | '/'
+    | '/board'
+    | '/api/tape'
+    | '/api/bind/qr'
+    | '/api/bind/wechat-qr'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  BoardRoute: typeof BoardRoute
   ApiTapeRoute: typeof ApiTapeRoute
   ApiBindQrRoute: typeof ApiBindQrRoute
   ApiBindWechatQrRoute: typeof ApiBindWechatQrRoute
@@ -76,6 +93,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/board': {
+      id: '/board'
+      path: '/board'
+      fullPath: '/board'
+      preLoaderRoute: typeof BoardRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/tape': {
@@ -104,6 +128,7 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  BoardRoute: BoardRoute,
   ApiTapeRoute: ApiTapeRoute,
   ApiBindQrRoute: ApiBindQrRoute,
   ApiBindWechatQrRoute: ApiBindWechatQrRoute,

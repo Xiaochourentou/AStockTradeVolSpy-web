@@ -1,6 +1,7 @@
 import { sendPush } from "./functions";
 import { notifyUser, type NotifyResult } from "./browser";
 import { useSettings, type PushSettings } from "@/lib/store";
+import type { PushChannelId } from "@/lib/market/board";
 
 function timed<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -27,9 +28,11 @@ export async function dispatchAlert(args: {
   importance?: "important" | "normal";
   indexLabel?: string;
   marketLabel?: string;
+  channels?: Partial<Record<PushChannelId, boolean>>;
 }): Promise<{ messages: string[]; browser?: NotifyResult }> {
   const messages: string[] = [];
   let browser: NotifyResult | undefined;
+  const allow = (id: PushChannelId) => args.channels?.[id] !== false;
 
   useSettings.getState().pushInbox({
     title: args.title,
@@ -40,13 +43,13 @@ export async function dispatchAlert(args: {
     marketLabel: args.marketLabel,
   });
 
-  if (args.includeBrowser && args.push.browser) {
+  if (args.includeBrowser && args.push.browser && allow("browser")) {
     browser = await notifyUser(args.title, args.content);
     messages.push(browser.message);
   }
 
   const jobs: Promise<string>[] = [];
-  if (args.push.wechatBot.enabled && args.push.wechatBot.spt) {
+  if (allow("wechat") && args.push.wechatBot.enabled && args.push.wechatBot.spt) {
     jobs.push(
       timed(
         sendPush({
@@ -57,7 +60,7 @@ export async function dispatchAlert(args: {
       ).then((r) => r.message),
     );
   }
-  if (args.push.qqBot.enabled && args.push.qqBot.appId && args.push.qqBot.appSecret) {
+  if (allow("qq") && args.push.qqBot.enabled && args.push.qqBot.appId && args.push.qqBot.appSecret) {
     jobs.push(
       timed(
         sendPush({
@@ -75,7 +78,7 @@ export async function dispatchAlert(args: {
       ).then((r) => r.message),
     );
   }
-  if (args.push.pushplus.enabled && args.push.pushplus.token) {
+  if (allow("pushplus") && args.push.pushplus.enabled && args.push.pushplus.token) {
     jobs.push(
       timed(
         sendPush({
@@ -86,7 +89,7 @@ export async function dispatchAlert(args: {
       ).then((r) => r.message),
     );
   }
-  if (args.push.serverchan.enabled && args.push.serverchan.sendkey) {
+  if (allow("serverchan") && args.push.serverchan.enabled && args.push.serverchan.sendkey) {
     jobs.push(
       timed(
         sendPush({
@@ -102,7 +105,7 @@ export async function dispatchAlert(args: {
       ).then((r) => r.message),
     );
   }
-  if (args.push.qmsg.enabled && args.push.qmsg.key) {
+  if (allow("qmsg") && args.push.qmsg.enabled && args.push.qmsg.key) {
     jobs.push(
       timed(
         sendPush({
@@ -113,7 +116,7 @@ export async function dispatchAlert(args: {
       ).then((r) => r.message),
     );
   }
-  if (args.push.webhook.enabled && args.push.webhook.url) {
+  if (allow("webhook") && args.push.webhook.enabled && args.push.webhook.url) {
     jobs.push(
       timed(
         sendPush({

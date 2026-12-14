@@ -6,6 +6,8 @@ import { Readout } from "@/components/dashboard/Readout";
 import { PushDialog } from "@/components/dashboard/PushDialog";
 import { MarketTabs } from "@/components/dashboard/MarketTabs";
 import { useTapeAlerts } from "@/components/dashboard/useTapeAlerts";
+import { useBoardFeed } from "@/components/dashboard/useBoardAlerts";
+import { allHits, type BoardHit } from "@/lib/market/board";
 import { getMarketTape } from "@/lib/market/functions";
 import { loadReplayDates, loadTape } from "@/lib/market/client";
 import { downloadStandaloneHtml } from "@/lib/market/html-export";
@@ -61,6 +63,8 @@ function Home() {
   const [bootstrapping, setBootstrapping] = useState(!initial);
   const [pushOpen, setPushOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const board = useBoardFeed((s) => s.snapshot);
+  const boardRules = useSettings((s) => s.boardRules);
 
   const tape = tapes[tapeKey(scope, viewDate)] ?? null;
   const leftReplay = useRef(false);
@@ -204,6 +208,9 @@ function Home() {
         </div>
       ) : null}
       <MarketTabs value={scope} onChange={changeScope} />
+      {board ? (
+        <BoardBanner hits={allHits(board).filter((hit) => hit.fresh && boardRules[hit.signal]?.enabled !== false)} />
+      ) : null}
       {tape && (tape.majorTurns?.length ?? 0) > 0 ? <MajorBanner tape={tape} /> : null}
 
       {tape ? (
@@ -235,6 +242,20 @@ function isTapeStale(tape: Tape | null): boolean {
   const now = shanghaiStamp();
   const lag = now.hour * 60 + now.minute - (Number(match[1]) * 60 + Number(match[2]));
   return lag >= 5;
+}
+
+function BoardBanner({ hits }: { hits: BoardHit[] }) {
+  if (!hits.length) return null;
+  return (
+    <a href="/board" className="block rounded-lg bg-down-soft px-4 py-2.5 text-sm text-ink">
+      <span className="mr-2 rounded-sm bg-ink px-1.5 py-0.5 text-2xs font-semibold text-surface">指数看板</span>
+      {hits
+        .slice(0, 3)
+        .map((hit) => hit.title)
+        .join("；")}
+      {hits.length > 3 ? ` 等 ${hits.length} 条` : ""}
+    </a>
+  );
 }
 
 function MajorBanner({ tape }: { tape: Tape }) {

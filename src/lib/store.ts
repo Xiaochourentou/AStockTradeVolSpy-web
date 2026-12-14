@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { MarketScope } from "@/lib/market/scopes";
+import { fillBoardRules, type BoardRules, type BoardSignalId, type PushChannelId } from "@/lib/market/board";
 
 export type PushSettings = {
   browser: boolean;
@@ -60,6 +61,7 @@ type SettingsState = {
   rules: AlertRules;
   dataSource: DataSourceSettings;
   watchlist: WatchItem[];
+  boardRules: BoardRules;
   fired: FiredMap;
   inbox: InboxItem[];
   setPush: (patch: Partial<PushSettings>) => void;
@@ -72,6 +74,7 @@ type SettingsState = {
   setRules: (patch: Partial<AlertRules>) => void;
   setAlertStock: (symbol: string, on: boolean) => void;
   setFuyaoKey: (key: string) => void;
+  setBoardSignal: (id: BoardSignalId, patch: { enabled?: boolean; channel?: PushChannelId; on?: boolean }) => void;
   addWatch: (item: WatchItem) => void;
   removeWatch: (symbol: string) => void;
   markFired: (id: string) => void;
@@ -126,6 +129,7 @@ export const useSettings = create<SettingsState>()(
       rules: defaultRules,
       dataSource: { fuyaoKey: "" },
       watchlist: [],
+      boardRules: fillBoardRules(null),
       fired: {},
       inbox: [],
       setPush: (patch) => set({ push: { ...get().push, ...patch } }),
@@ -148,6 +152,17 @@ export const useSettings = create<SettingsState>()(
           },
         }),
       setFuyaoKey: (key) => set({ dataSource: { fuyaoKey: key.trim() } }),
+      setBoardSignal: (id, patch) => {
+        const current = get().boardRules[id];
+        const channels = { ...current.channels };
+        if (patch.channel) channels[patch.channel] = patch.on !== false;
+        set({
+          boardRules: {
+            ...get().boardRules,
+            [id]: { enabled: patch.enabled ?? current.enabled, channels },
+          },
+        });
+      },
       addWatch: (item) => {
         const symbol = item.symbol.trim().toLowerCase();
         if (!symbol || get().watchlist.some((row) => row.symbol === symbol)) return;
@@ -185,6 +200,7 @@ export const useSettings = create<SettingsState>()(
         rules: s.rules,
         dataSource: s.dataSource,
         watchlist: s.watchlist,
+        boardRules: s.boardRules,
         fired: s.fired,
         inbox: s.inbox,
       }),
@@ -204,6 +220,7 @@ export const useSettings = create<SettingsState>()(
           fired: { ...current.fired, ...p.fired },
           dataSource: { fuyaoKey: "", ...p.dataSource },
           watchlist: Array.isArray(p.watchlist) ? p.watchlist : current.watchlist,
+          boardRules: fillBoardRules(p.boardRules),
           inbox: Array.isArray(p.inbox) ? p.inbox : current.inbox,
         };
       },

@@ -101,6 +101,9 @@ export function HeaderBar({
           {exporting ? "导出中…" : "导出 HTML"}
         </Button>
         <MessageInbox />
+        <a href="/board" className="inline-flex h-8 items-center rounded-sm bg-surface px-3 text-xs text-ink shadow-[var(--shadow-border)]">
+          指数看板
+        </a>
         <Button size="sm" onClick={onOpenPush}>
           <Bell />
           推送设置

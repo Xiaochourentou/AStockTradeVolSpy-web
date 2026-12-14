@@ -207,19 +207,42 @@ function stockScale(minutes: MinuteBar[], until: number): TapeScale {
 }
 
 function classifyVolumePrice(minutes: MinuteBar[], i: number, scale: TapeScale = INDEX_SCALE): "stall" | "stabilize" | null {
-  if (i < 20) return null;
+  if (i < 25) return null;
   const cur = windowStats(minutes, i, 20);
-  const prev = i >= 40 ? windowStats(minutes, i - 20, 20) : null;
-  const open = minutes.find((m) => m.white > 0)?.white ?? 0;
-  const dayPct = open > 0 ? ((minutes[i].white - open) / open) * 100 : 0;
+  const prev = windowStats(minutes, i - 20, 20);
+  const openPx = minutes.find((m) => m.white > 0)?.white ?? 0;
+  const dayPct = openPx > 0 ? ((minutes[i].white - openPx) / openPx) * 100 : 0;
   const yestOk = cur.yest > scale.yestMin;
   const ratio = yestOk ? cur.amount / cur.yest : cur.gap > 0 ? 1.3 : 0.7;
   const gapYi = yi(cur.gap);
+  const vsPrev = prev.amount > 0 ? cur.amount / prev.amount : 1;
   const stall =
-    yestOk && ratio >= 1.18 && gapYi >= scale.gapStall && cur.pricePct <= 0.08 && cur.pricePct >= -0.35;
+    yestOk &&
+    ratio >= 1.22 &&
+    vsPrev >= 1.12 &&
+    gapYi >= scale.gapStall &&
+    cur.pricePct <= 0.05 &&
+    cur.pricePct >= -0.3;
   if (stall) return "stall";
-  const wasFalling = (prev && prev.pricePct <= -0.08) || dayPct <= -0.12;
-  const stabilize = yestOk && ratio <= 0.86 && gapYi <= -scale.gapStabilize && cur.pricePct >= -0.03 && wasFalling;
+
+  let low = Infinity;
+  for (let k = cur.from; k <= i; k++) {
+    if (minutes[k].white > 0 && minutes[k].white < low) low = minutes[k].white;
+  }
+  const bounce = low < Infinity && low > 0 ? ((minutes[i].white - low) / low) * 100 : 0;
+  const recentLow = Math.min(...[0, 1, 2, 3, 4].map((n) => minutes[i - n]?.white || Infinity));
+  const priorLow = Math.min(...[5, 6, 7, 8, 9].map((n) => minutes[Math.max(0, i - n)]?.white || Infinity));
+  const makingLow = recentLow <= priorLow * 0.9995;
+  const stabilize =
+    yestOk &&
+    dayPct <= -0.25 &&
+    prev.pricePct <= -0.12 &&
+    ratio <= 0.78 &&
+    vsPrev <= 0.85 &&
+    gapYi <= -scale.gapStabilize &&
+    cur.pricePct >= -0.02 &&
+    bounce >= 0.06 &&
+    !makingLow;
   return stabilize ? "stabilize" : null;
 }
 
@@ -250,7 +273,7 @@ export function detectVolumePrice(
   const spans: VolumePriceSpan[] = [];
   let open: { kind: "stall" | "stabilize"; from: number } | null = null;
   const flush = (to: number) => {
-    if (!open || to - open.from < 2) {
+    if (!open || to - open.from < (open.kind === "stabilize" ? 4 : 2)) {
       open = null;
       return;
     }
