@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { create } from "zustand";
-import { allHits, type BoardSnapshot } from "@/lib/market/board";
+import { mergeBoardSeries, readBoardSeries, snapshotFromSeries, writeBoardSeries, allHits, emptyBoardSeries, type BoardSnapshot } from "@/lib/market/board";
 import { getIndexBoard } from "@/lib/market/functions";
 import { dispatchAlert } from "@/lib/push/dispatch";
 import { useSettings } from "@/lib/store";
@@ -31,7 +31,16 @@ export function useBoardAlerts() {
     const tick = async () => {
       if (!useBoardFeed.getState().snapshot) useBoardFeed.getState().setLoading(true);
       try {
-        const snapshot = await getIndexBoard();
+        const local = await readBoardSeries();
+        let remote = emptyBoardSeries();
+        try {
+          remote = await getIndexBoard();
+        } catch (err) {
+          if (!local.day || !Object.keys(local.day).length) throw err;
+        }
+        const merged = mergeBoardSeries(local, remote);
+        await writeBoardSeries(merged);
+        const snapshot = snapshotFromSeries(merged);
         if (stop) return;
         useBoardFeed.getState().setSnapshot(snapshot);
         const { boardRules, push, wasFired, markFired } = useSettings.getState();

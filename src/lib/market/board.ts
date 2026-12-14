@@ -564,13 +564,155 @@ function emptyPeriods(): Record<BoardPeriod, IndexCard[]> {
   return { "15": [], "60": [], day: [], week: [] };
 }
 
+const SERIES_CAP = { "15": 2400, "60": 1200, day: 800, week: 400, m1: 3000 } as const;
+
+export type BoardSeries = Record<"15" | "60" | "day" | "week" | "m1", Record<string, Bar[]>>;
+
+export function emptyBoardSeries(): BoardSeries {
+  return { "15": {}, "60": {}, day: {}, week: {}, m1: {} };
+}
+
+function cleanBars(value: unknown, cap: number): Bar[] {
+  if (!Array.isArray(value)) return [];
+  const bars: Bar[] = [];
+  for (const row of value) {
+    if (!row || typeof row !== "object") continue;
+    const bar = row as Partial<Bar>;
+    const close = num(bar.close);
+    const t = String(bar.t ?? "");
+    if (!t || !(close > 0)) continue;
+    bars.push({
+      t,
+      open: num(bar.open) || close,
+      close,
+      high: num(bar.high) || close,
+      low: num(bar.low) || close,
+      volume: num(bar.volume),
+    });
+  }
+  return mergeBars([], bars).slice(-cap);
+}
+
+export function normalizeBoardSeries(value: unknown): BoardSeries {
+  const out = emptyBoardSeries();
+  if (!value || typeof value !== "object") return out;
+  const raw = value as Partial<Record<keyof BoardSeries, unknown>>;
+  for (const key of Object.keys(out) as Array<keyof BoardSeries>) {
+    const group = raw[key];
+    if (!group || typeof group !== "object") continue;
+    for (const [symbol, bars] of Object.entries(group as Record<string, unknown>)) {
+      if (!/^(sh|sz|bj)\d{6}$/.test(symbol)) continue;
+      const cleaned = cleanBars(bars, SERIES_CAP[key]);
+      if (cleaned.length) out[key][symbol] = cleaned;
+    }
+  }
+  return out;
+}
+
+function mergeBars(local: Bar[], remote: Bar[]): Bar[] {
+  const byTime = new Map<string, Bar>();
+  for (const bar of local) byTime.set(bar.t, bar);
+  for (const bar of remote) if (bar.t) byTime.set(bar.t, bar);
+  return [...byTime.values()].sort((a, b) => a.t.localeCompare(b.t));
+}
+
+export function mergeBoardSeries(local: BoardSeries, remote: BoardSeries): BoardSeries {
+  const out = emptyBoardSeries();
+  for (const key of Object.keys(out) as Array<keyof BoardSeries>) {
+    const symbols = new Set([...Object.keys(local[key] ?? {}), ...Object.keys(remote[key] ?? {})]);
+    for (const symbol of symbols) {
+      const bars = mergeBars(local[key]?.[symbol] ?? [], remote[key]?.[symbol] ?? []).slice(-SERIES_CAP[key]);
+      if (bars.length) out[key][symbol] = bars;
+    }
+  }
+  return out;
+}
+
+const BOARD_CACHE_KEY = "tape-board-klines-v1";
+
+type DeskKlines = {
+  readKlines?: () => Promise<unknown>;
+  writeKlines?: (data: BoardSeries) => Promise<boolean>;
+};
+
+function deskKlines(): DeskKlines | undefined {
+  if (typeof window === "undefined") return undefined;
+  return (window as Window & { desk?: DeskKlines }).desk;
+}
+
+export async function readBoardSeries(): Promise<BoardSeries> {
+  const desk = deskKlines();
+  if (desk?.readKlines) return normalizeBoardSeries(await desk.readKlines().catch(() => null));
+  try {
+    return normalizeBoardSeries(JSON.parse(localStorage.getItem(BOARD_CACHE_KEY) || "null"));
+  } catch {
+    return emptyBoardSeries();
+  }
+}
+
+export async function writeBoardSeries(series: BoardSeries): Promise<void> {
+  const desk = deskKlines();
+  if (desk?.writeKlines) {
+    await desk.writeKlines(series).catch(() => false);
+    return;
+  }
+  try {
+    localStorage.setItem(BOARD_CACHE_KEY, JSON.stringify(series));
+  } catch {
+    /* 浏览器配额满了就跳过，这次计算仍用内存里的合并结果 */
+  }
+}
+
+export function snapshotFromSeries(series: BoardSeries): BoardSnapshot {
+  const periods = emptyPeriods();
+  const minuteHits: BoardHit[] = [];
+  for (const index of INDEXES) {
+    for (const period of BOARD_PERIODS) {
+      const card = analyzeBars(index.name, index.symbol, period.id, period.ma, series[period.id]?.[index.symbol] ?? []);
+      if (card) periods[period.id].push(card);
+    }
+    minuteHits.push(...minutePatterns(index.name, index.symbol, series.m1?.[index.symbol] ?? []));
+  }
+  return { fetchedAt: Date.now(), periods, minuteHits };
+}
+
+export async function fetchBoardSeries(): Promise<BoardSeries> {
+  const series = emptyBoardSeries();
+  await Promise.all(
+    INDEXES.map(async (index) => {
+      const [barsByPeriod, minutes] = await Promise.all([
+        Promise.all(
+          BOARD_PERIODS.map(async (period) => [period.id, await fetchPeriod(index.symbol, period).catch(() => [] as Bar[])] as const),
+        ),
+        fetchMinutes(index.symbol).catch(() => [] as Bar[]),
+      ]);
+      for (const [period, bars] of barsByPeriod) {
+        if (bars.length) series[period][index.symbol] = bars;
+      }
+      if (minutes.length) series.m1[index.symbol] = minutes;
+    }),
+  );
+  return series;
+}
+
 let cached: { at: number; data: BoardSnapshot } | null = null;
 let pending: Promise<BoardSnapshot> | null = null;
 
 export function loadBoard(force = false): Promise<BoardSnapshot> {
   if (!force && cached && Date.now() - cached.at < 45_000) return Promise.resolve(cached.data);
   if (pending) return pending;
-  pending = buildBoard()
+  pending = (async () => {
+    const local = await readBoardSeries();
+    let remote = emptyBoardSeries();
+    try {
+      remote = await fetchBoardSeries();
+    } catch {
+      if (!Object.values(local.day).length) throw new Error("指数K线获取失败");
+    }
+    const merged = mergeBoardSeries(local, remote);
+    await writeBoardSeries(merged);
+    return snapshotFromSeries(merged);
+  })()
     .then((data) => {
       cached = { at: Date.now(), data };
       pending = null;
@@ -581,28 +723,6 @@ export function loadBoard(force = false): Promise<BoardSnapshot> {
       throw err;
     });
   return pending;
-}
-
-async function buildBoard(): Promise<BoardSnapshot> {
-  const periods = emptyPeriods();
-  const minuteHits: BoardHit[] = [];
-  await Promise.all(
-    INDEXES.map(async (index) => {
-      const [barsByPeriod, minutes] = await Promise.all([
-        Promise.all(BOARD_PERIODS.map(async (period) => [period, await fetchPeriod(index.symbol, period).catch(() => [] as Bar[])] as const)),
-        fetchMinutes(index.symbol).catch(() => [] as Bar[]),
-      ]);
-      for (const [period, bars] of barsByPeriod) {
-        const card = analyzeBars(index.name, index.symbol, period.id, period.ma, bars);
-        if (card) periods[period.id].push(card);
-      }
-      minuteHits.push(...minutePatterns(index.name, index.symbol, minutes));
-    }),
-  );
-  for (const period of BOARD_PERIODS) {
-    periods[period.id].sort((a, b) => INDEXES.findIndex((item) => item.symbol === a.symbol) - INDEXES.findIndex((item) => item.symbol === b.symbol));
-  }
-  return { fetchedAt: Date.now(), periods, minuteHits };
 }
 
 export function allHits(snapshot: BoardSnapshot): BoardHit[] {
